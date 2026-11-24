@@ -400,6 +400,7 @@ function RootNavigator() {
                 name="deals/[id]"
                 options={{ headerShown: false }}
               />
+              <Stack.Screen name="add-deal" options={{ headerShown: false }} />
             </Stack.Protected>
             <Stack.Screen name="auth" options={{ headerShown: false }} />
           </Stack>
