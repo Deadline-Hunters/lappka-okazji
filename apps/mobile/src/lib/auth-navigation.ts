@@ -32,6 +32,7 @@ export function hasAccount(session: unknown): boolean {
 
 export function createAuthReturnController() {
   let openedFromApp = false;
+  let returnInProgress = false;
 
   return {
     markOpened() {
@@ -39,6 +40,7 @@ export function createAuthReturnController() {
     },
     clear() {
       openedFromApp = false;
+      returnInProgress = false;
     },
     returnFromAuth(
       router: {
@@ -48,12 +50,19 @@ export function createAuthReturnController() {
       },
       returnTo: unknown,
     ) {
-      const goBack = openedFromApp && router.canGoBack();
-      openedFromApp = false;
-      if (goBack) {
-        router.back();
-      } else {
-        router.replace(getReturnRoute(returnTo));
+      if (returnInProgress) return;
+      returnInProgress = true;
+      try {
+        const goBack = openedFromApp && router.canGoBack();
+        if (goBack) {
+          router.back();
+        } else {
+          router.replace(getReturnRoute(returnTo));
+        }
+        openedFromApp = false;
+      } catch (error) {
+        returnInProgress = false;
+        throw error;
       }
     },
   };

@@ -54,6 +54,7 @@ test("returns to the existing screen after app-initiated login or guest cancella
   };
   controller.markOpened();
   controller.returnFromAuth(router, "/deals");
+  controller.clear();
   controller.markOpened();
   controller.returnFromAuth(router, "/profile");
   assert.deepEqual(calls, ["back", "back"]);
@@ -68,6 +69,7 @@ test("uses a validated replacement for deep links, missing history or cleared st
     replace: (route) => calls.push(route),
   };
   controller.returnFromAuth(router, "/profile");
+  controller.clear();
   controller.markOpened();
   controller.returnFromAuth(router, "/deals");
   controller.markOpened();
@@ -77,4 +79,48 @@ test("uses a validated replacement for deep links, missing history or cleared st
     "//example.com",
   );
   assert.deepEqual(calls, ["/(tabs)/profile", "/(tabs)/deals", "/(tabs)"]);
+});
+
+test("ignores repeated returns until navigation leaves the auth route", () => {
+  const controller = createAuthReturnController();
+  const calls = [];
+  const router = {
+    canGoBack: () => true,
+    back: () => calls.push("back"),
+    replace: (route) => calls.push(route),
+  };
+
+  controller.markOpened();
+  controller.returnFromAuth(router, "/deals");
+  controller.returnFromAuth(router, "/deals");
+  assert.deepEqual(calls, ["back"]);
+
+  controller.clear();
+  controller.returnFromAuth(router, "/profile");
+  controller.returnFromAuth(router, "/profile");
+  assert.deepEqual(calls, ["back", "/(tabs)/profile"]);
+
+  controller.clear();
+  controller.markOpened();
+  controller.returnFromAuth(router, "/deals");
+  assert.deepEqual(calls, ["back", "/(tabs)/profile", "back"]);
+});
+
+test("allows a retry if navigation throws synchronously", () => {
+  const controller = createAuthReturnController();
+  const calls = [];
+  const error = new Error("Navigation failed");
+  const router = {
+    canGoBack: () => true,
+    back: () => {
+      calls.push("back");
+      if (calls.length === 1) throw error;
+    },
+    replace: (route) => calls.push(route),
+  };
+
+  controller.markOpened();
+  assert.throws(() => controller.returnFromAuth(router, "/deals"), error);
+  controller.returnFromAuth(router, "/deals");
+  assert.deepEqual(calls, ["back", "back"]);
 });
