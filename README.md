@@ -397,10 +397,9 @@ spełnia poniższe wymagania:
     **Expo Go** ze sklepu Google Play.
   - Opcjonalnie: smartfon z systemem **iOS** (aplikacja Expo Go) lub
     przeglądarka internetowa (wersja web).
-- **Docker Desktop:** wymagany **wyłącznie**, jeśli chcesz uruchomić lokalny
-  backend Supabase (PostgreSQL). Do samego testowania interfejsu aplikacji
-  mobilnej Docker nie jest konieczny (dzięki danym mockowym i przyciskowi
-  `[DEV] SKIP`).
+- **Docker Engine:** wymagany, jeśli chcesz uruchomić lokalny
+  backend Supabase (PostgreSQL). Do samego uruchomienia interfejsu aplikacji
+  mobilnej Docker można użyć istniejącego serwera, poprzez ustawienie odpowiednich zmiennych środowiskowych.
 - **Git:** zainstalowany i skonfigurowany system kontroli wersji.
 
 ---
@@ -418,13 +417,10 @@ cd lappka-okazji
 
 #### Krok 2: Instalacja zależności
 
-Zainstaluj zależności dla całego monorepo (narzędzie zainstaluje pakiety w
+Zainstaluj zależności dla całego monorepo zgodnie z wersjami używanymi w zespole (narzędzie zainstaluje pakiety w
 katalogu głównym oraz w workspace `apps/mobile`, a także skonfiguruje hooki
 Husky):
 
-```bash
-npm install
-```
 
 #### Krok 3: Konfiguracja zmiennych środowiskowych
 
@@ -440,12 +436,12 @@ W katalogu `apps/mobile/` utwórz plik `.env` na podstawie dostarczonego wzorca
   cp apps/mobile/.env.example apps/mobile/.env
   ```
 
-_Wartości domyślne w pliku `.env.example` są wystarczające do uruchomienia
-aplikacji w trybie deweloperskim._
+_Wartości domyślne z pliku `.env.example` nie są wystarczające do uruchomienia
+aplikacji w trybie deweloperskim. Aby ją uruchomić, skonfiguruj poprawny adres backendu (przykładowo uruchomiony lokalnie), a także wstaw rzeczywisty API key w miejsce placeholdera `TU_WKLEJ_ANON_KEY`._
 
 #### Krok 4: Uruchomienie lokalnego Supabase (opcjonalnie)
 
-Jeżeli posiadasz uruchomiony program Docker Desktop i chcesz wystartować lokalne
+Jeżeli posiadasz uruchomiony Docker Engine (np. z nakładką Docker Desktop) i chcesz wystartować lokalne
 środowisko bazodanowe:
 
 ```bash
