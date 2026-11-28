@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import test from "node:test";
+import { Buffer } from "node:buffer";
 import { createClient } from "@supabase/supabase-js";
 
 import { createEncryptedSessionStorage } from "./encrypted-session-storage.ts";
