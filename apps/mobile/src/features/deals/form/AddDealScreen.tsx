@@ -184,12 +184,18 @@ export function AddDealScreen() {
     setIsSubmitting(true);
 
     try {
-      await submitDeal(formData, userId);
+      const result = await submitDeal(formData, userId);
 
       showToast("Okazja została pomyślnie opublikowana!");
 
       redirectTimerRef.current = setTimeout(() => {
-        router.replace("/(tabs)");
+        router.replace({
+          pathname: "/(tabs)",
+          params: {
+            dealId: result.dealId,
+            focusNonce: String(Date.now()),
+          },
+        });
       }, REDIRECT_DELAY_MS);
     } catch (err) {
       console.error("[AddDealScreen] Failed to publish deal:", err);

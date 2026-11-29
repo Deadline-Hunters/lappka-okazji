@@ -58,7 +58,7 @@ export function isFresh(deal: Deal, now = Date.now()) {
 }
 
 export function discountPercent(deal: Deal) {
-  if (!deal.oldPrice || deal.oldPrice <= deal.price) {
+  if (deal.price == null || !deal.oldPrice || deal.oldPrice <= deal.price) {
     return null;
   }
 

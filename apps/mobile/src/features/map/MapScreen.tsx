@@ -15,8 +15,8 @@ import {
   type CategoryFilter,
 } from "@/features/deals/categories";
 import { useDealsInteraction } from "@/features/deals/deals-interaction";
-import { MOCK_DEALS } from "@/features/deals/mockDeals";
 import { matchesDealSearch } from "@/features/deals/search";
+import { useLiveDeals } from "@/features/deals/services/dealSubmissionService";
 import { useCategoryFilter } from "@/features/deals/useCategoryFilter";
 import { CATEGORIES, discountPercent, isFresh } from "@/features/deals/types";
 import { DEFAULT_CENTER, type LatLng } from "@/lib/geo";
@@ -88,7 +88,7 @@ export function MapScreen() {
   const hasCenteredOnUser = useRef(false);
   const lastHandledFocusKey = useRef<string | null>(null);
 
-  const deals = MOCK_DEALS;
+  const { deals, refreshDeals } = useLiveDeals(location);
   const visibleDeals = useMemo(
     () =>
       deals.filter(
@@ -141,7 +141,7 @@ export function MapScreen() {
               ? "Gratis"
               : discount
                 ? `-${discount}%`
-                : undefined,
+                : deal.badgeText,
           fresh: isFresh(deal),
         };
       }),
@@ -229,7 +229,8 @@ export function MapScreen() {
     if (fresh) {
       flyTo(fresh, USER_ZOOM);
     }
-  }, [refresh, location, flyTo]);
+    await refreshDeals(fresh ?? location ?? DEFAULT_CENTER);
+  }, [refresh, refreshDeals, location, flyTo]);
 
   // One vote per deal: tapping the same button again takes the vote back.
   const handleVote = useCallback(

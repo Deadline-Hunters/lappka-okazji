@@ -1,16 +1,161 @@
+import { useCallback, useEffect, useSyncExternalStore } from "react";
+
+import type { Database } from "@/lib/database.types";
+import { DEFAULT_CENTER, type LatLng } from "@/lib/geo";
 import { supabase } from "@/lib/supabase";
 
+import { MOCK_DEALS } from "../mockDeals";
+import { CATEGORIES, type Deal, type DealCategory } from "../types";
+import { DEFAULT_PIN_LOCATION_NAME } from "../form/Step2Location";
 import {
   getCalculatedExpirationDate,
   type DealFormData,
 } from "../validation/dealFormValidation";
 
 const MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
+const DEALS_FETCH_RADIUS_METERS = 20_000;
+const DEALS_FETCH_LIMIT = 500;
+
+type DealsNearRow =
+  Database["public"]["Functions"]["deals_near"]["Returns"][number];
 
 export type SubmitDealResult = {
   dealId: string;
   imageUrl?: string;
 };
+
+// Shared live store for deals loaded from Supabase + optimistic newly published deals
+let currentDealsSnapshot: Deal[] = MOCK_DEALS;
+let hasLoadedFromDb = false;
+const sessionSubmittedDeals = new Map<string, Deal>();
+const reportedDealIds = new Set<string>();
+const dealsListeners = new Set<() => void>();
+
+function notifyDealsListeners() {
+  for (const listener of dealsListeners) {
+    listener();
+  }
+}
+
+function subscribeDeals(listener: () => void) {
+  dealsListeners.add(listener);
+  return () => {
+    dealsListeners.delete(listener);
+  };
+}
+
+function getDealsSnapshot(): Deal[] {
+  return currentDealsSnapshot;
+}
+
+function toDealCategory(categoryId: string): DealCategory {
+  return Object.prototype.hasOwnProperty.call(CATEGORIES, categoryId)
+    ? (categoryId as DealCategory)
+    : "inne";
+}
+
+function mapDealsNearRow(row: DealsNearRow): Deal {
+  return {
+    id: row.id,
+    title: row.title,
+    description: row.description ?? undefined,
+    storeName: row.location_name,
+    address: row.address ?? "",
+    category: toDealCategory(row.category_id),
+    location: {
+      latitude: row.latitude,
+      longitude: row.longitude,
+    },
+    // `null` in DB means no price was specified; PriceTag checks `price != null` and shows `0` as "Gratis".
+    price: (row.price ?? undefined) as unknown as number,
+    oldPrice: row.old_price ?? undefined,
+    badgeText: row.discount_label ?? undefined,
+    couponCode: row.coupon_code ?? undefined,
+    imageUrl: row.image_url ?? undefined,
+    validUntil: row.valid_until,
+    createdAt: row.created_at,
+    confirmations: row.confirmations,
+    denials: row.denials,
+  };
+}
+
+function mergeDealsWithSession(baseDeals: readonly Deal[]): Deal[] {
+  const byId = new Map<string, Deal>();
+
+  for (const [id, submitted] of sessionSubmittedDeals) {
+    if (!reportedDealIds.has(id)) {
+      byId.set(id, submitted);
+    }
+  }
+
+  for (const deal of baseDeals) {
+    sessionSubmittedDeals.delete(deal.id);
+    if (!reportedDealIds.has(deal.id)) {
+      byId.set(deal.id, deal);
+    }
+  }
+
+  return Array.from(byId.values());
+}
+
+/**
+ * Fetches approved, active deals near `center` from Supabase (`deals_near` RPC)
+ * and updates all subscribed screens (`MapScreen`, `DealsScreen`).
+ */
+export async function fetchApprovedDeals(
+  center: LatLng = DEFAULT_CENTER,
+): Promise<Deal[]> {
+  const { data, error } = await supabase.rpc("deals_near", {
+    p_latitude: center.latitude,
+    p_longitude: center.longitude,
+    p_radius_m: DEALS_FETCH_RADIUS_METERS,
+    p_include_expired: false,
+    p_limit: DEALS_FETCH_LIMIT,
+  });
+
+  if (error) {
+    console.warn("[dealSubmissionService] Failed to fetch deals_near:", error);
+    if (!hasLoadedFromDb) {
+      currentDealsSnapshot = mergeDealsWithSession(MOCK_DEALS);
+      notifyDealsListeners();
+    }
+    return currentDealsSnapshot;
+  }
+
+  hasLoadedFromDb = true;
+  const dbDeals = (data ?? []).map(mapDealsNearRow);
+  currentDealsSnapshot = mergeDealsWithSession(dbDeals);
+  notifyDealsListeners();
+  return currentDealsSnapshot;
+}
+
+/**
+ * Subscribes a screen to live approved deals from Supabase + newly published deals.
+ */
+export function useLiveDeals(center?: LatLng | null) {
+  const deals = useSyncExternalStore(
+    subscribeDeals,
+    getDealsSnapshot,
+    getDealsSnapshot,
+  );
+
+  const lat = center?.latitude ?? DEFAULT_CENTER.latitude;
+  const lng = center?.longitude ?? DEFAULT_CENTER.longitude;
+
+  useEffect(() => {
+    void fetchApprovedDeals({ latitude: lat, longitude: lng });
+  }, [lat, lng]);
+
+  const refreshDeals = useCallback(
+    async (overrideCenter?: LatLng | null) => {
+      const target = overrideCenter ?? { latitude: lat, longitude: lng };
+      return fetchApprovedDeals(target);
+    },
+    [lat, lng],
+  );
+
+  return { deals, refreshDeals };
+}
 
 function resolveImageFormat(
   mimeType: string,
@@ -111,8 +256,8 @@ export async function deleteDealImage(path: string): Promise<void> {
 }
 
 /**
- * Publishes a deal to Supabase (`submit_deal` RPC) with instant approval.
- * Cleans up any uploaded photo if the database call fails.
+ * Publishes a deal to Supabase (`submit_deal` RPC) with instant approval
+ * and immediately adds it to the live map/deals state.
  */
 export async function submitDeal(
   formData: DealFormData,
@@ -140,7 +285,7 @@ export async function submitDeal(
         : undefined;
 
     const { data: dealId, error } = await supabase.rpc("submit_deal", {
-      // validateAll() guarantees category is present before submission.
+      // validateAll() guarantees category and location are present before submission.
       p_category_id: formData.category!,
       p_title: formData.title.trim(),
       p_valid_until: validUntilDate.toISOString(),
@@ -159,6 +304,33 @@ export async function submitDeal(
       throw new Error(mapSubmissionErrorMessage(error.code, error.message));
     }
 
+    const dealCoordinates = formData.location ?? DEFAULT_CENTER;
+    const optimisticDeal: Deal = {
+      id: dealId,
+      title: formData.title.trim(),
+      description: formData.description.trim() || undefined,
+      storeName: formData.storeName.trim() || DEFAULT_PIN_LOCATION_NAME,
+      address: formData.storeAddress.trim(),
+      category: formData.category!,
+      location: dealCoordinates,
+      price: price as unknown as number,
+      badgeText: discountLabel,
+      imageUrl: publicImageUrl,
+      validUntil: validUntilDate.toISOString(),
+      createdAt: new Date().toISOString(),
+      confirmations: 0,
+      denials: 0,
+    };
+
+    sessionSubmittedDeals.set(dealId, optimisticDeal);
+    currentDealsSnapshot = [
+      optimisticDeal,
+      ...currentDealsSnapshot.filter((d) => d.id !== dealId),
+    ];
+    notifyDealsListeners();
+
+    void fetchApprovedDeals(dealCoordinates);
+
     return {
       dealId,
       imageUrl: publicImageUrl,
@@ -172,7 +344,8 @@ export async function submitDeal(
 }
 
 /**
- * Reports a deal for violating community rules and moves it into moderation.
+ * Reports a deal for violating community rules, moves it into moderation,
+ * and removes it immediately from the active map/list state.
  */
 export async function reportDeal(
   dealId: string,
@@ -195,4 +368,9 @@ export async function reportDeal(
     }
     throw new Error("Nie udało się zgłosić okazji. Spróbuj ponownie później.");
   }
+
+  reportedDealIds.add(dealId);
+  sessionSubmittedDeals.delete(dealId);
+  currentDealsSnapshot = currentDealsSnapshot.filter((d) => d.id !== dealId);
+  notifyDealsListeners();
 }

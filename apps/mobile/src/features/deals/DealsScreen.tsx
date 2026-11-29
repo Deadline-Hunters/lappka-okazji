@@ -13,8 +13,8 @@ import { colors, radius, shadows, spacing } from "@/theme";
 import { DealCard } from "./components/DealCard";
 import { DealsLocationBanner } from "./components/DealsLocationBanner";
 import { useDealsInteraction } from "./deals-interaction";
-import { MOCK_DEALS } from "./mockDeals";
 import { matchesDealSearch } from "./search";
+import { useLiveDeals } from "./services/dealSubmissionService";
 import { DEAL_SORT_OPTIONS, type Deal, type DealSortOption } from "./types";
 import { useRequireAccount } from "@/lib/auth-session";
 import { Alert } from "@/lib/alert";
@@ -25,7 +25,7 @@ export function DealsScreen() {
   const [searchQuery, setSearchQuery] = useState("");
   const [sortBy, setSortBy] = useState<DealSortOption>("closest");
   const [refreshing, setRefreshing] = useState(false);
-  const [deals] = useState<Deal[]>(MOCK_DEALS);
+  const { deals, refreshDeals } = useLiveDeals(location);
   const { bookmarkedIds, toggleBookmark, votes } = useDealsInteraction();
 
   const referenceLocation = location ?? DEFAULT_CENTER;
@@ -51,7 +51,11 @@ export function DealsScreen() {
 
       if (sortBy === "biggest_discount") {
         const getDiscount = (deal: Deal) => {
-          if (deal.oldPrice && deal.oldPrice > deal.price) {
+          if (
+            deal.price != null &&
+            deal.oldPrice &&
+            deal.oldPrice > deal.price
+          ) {
             return (deal.oldPrice - deal.price) / deal.oldPrice;
           }
           return 0;
@@ -72,8 +76,12 @@ export function DealsScreen() {
 
   const handleRefresh = async () => {
     setRefreshing(true);
-    await refresh();
-    setRefreshing(false);
+    try {
+      const freshLocation = await refresh();
+      await refreshDeals(freshLocation ?? location ?? DEFAULT_CENTER);
+    } finally {
+      setRefreshing(false);
+    }
   };
 
   const handleBookmarkToggle = (dealId: string) => {
