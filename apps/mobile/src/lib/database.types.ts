@@ -350,6 +350,19 @@ export type Database = {
         };
         Relationships: [];
       };
+      profanity_words: {
+        Row: {
+          word: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          word: string;
+        };
+        Update: {
+          word?: string;
+        };
+        Relationships: [];
+      };
       profiles: {
         Row: {
           created_at: string;
@@ -389,6 +402,7 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      contains_profanity: { Args: { p_text: string }; Returns: boolean };
       deals_near: {
         Args: {
           p_include_expired?: boolean;

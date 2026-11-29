@@ -11,6 +11,7 @@ import {
   getCalculatedExpirationDate,
   type DealFormData,
 } from "../validation/dealFormValidation";
+import { PROFANITY_ERROR_MESSAGE } from "../validation/profanity";
 
 const MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
 const DEALS_FETCH_RADIUS_METERS = 20_000;
@@ -54,6 +55,15 @@ function toDealCategory(categoryId: string): DealCategory {
     : "inne";
 }
 
+function resolveDealImageUrl(
+  imagePathOrUrl: string | null | undefined,
+): string | undefined {
+  if (!imagePathOrUrl) return undefined;
+  if (/^https?:\/\//i.test(imagePathOrUrl)) return imagePathOrUrl;
+  return supabase.storage.from("deal-images").getPublicUrl(imagePathOrUrl).data
+    .publicUrl;
+}
+
 function mapDealsNearRow(row: DealsNearRow): Deal {
   return {
     id: row.id,
@@ -71,7 +81,7 @@ function mapDealsNearRow(row: DealsNearRow): Deal {
     oldPrice: row.old_price ?? undefined,
     badgeText: row.discount_label ?? undefined,
     couponCode: row.coupon_code ?? undefined,
-    imageUrl: row.image_url ?? undefined,
+    imageUrl: resolveDealImageUrl(row.image_url),
     validUntil: row.valid_until,
     createdAt: row.created_at,
     confirmations: row.confirmations,
@@ -186,6 +196,12 @@ function resolveImageFormat(
 function mapSubmissionErrorMessage(code?: string, rawMessage?: string): string {
   const msg = (rawMessage ?? "").toLowerCase();
 
+  if (msg.includes("prohibited words")) {
+    return PROFANITY_ERROR_MESSAGE;
+  }
+  if (msg.includes("image_url must reference")) {
+    return "Nieprawidłowe zdjęcie okazji. Dodaj zdjęcie ponownie.";
+  }
   if (code === "54000" || msg.includes("too many submissions")) {
     return "Dodano zbyt wiele okazji w krótkim czasie. Spróbuj ponownie później.";
   }
@@ -297,7 +313,7 @@ export async function submitDeal(
       p_location_latitude: formData.location?.latitude,
       p_location_longitude: formData.location?.longitude,
       p_description: formData.description.trim() || undefined,
-      p_image_url: publicImageUrl,
+      p_image_url: uploadedPath ?? undefined,
     });
 
     if (error) {
@@ -344,14 +360,14 @@ export async function submitDeal(
 }
 
 /**
- * Reports a deal for violating community rules, moves it into moderation,
- * and removes it immediately from the active map/list state.
+ * Reports a deal for violating community rules (3 distinct reports move it to pending moderation)
+ * and hides it immediately in the reporting user's session.
  */
 export async function reportDeal(
   dealId: string,
   reason?: string,
-): Promise<void> {
-  const { error } = await supabase.rpc("report_deal", {
+): Promise<boolean> {
+  const { data: movedToModeration, error } = await supabase.rpc("report_deal", {
     p_deal_id: dealId,
     p_reason: reason?.trim() || undefined,
   });
@@ -373,4 +389,6 @@ export async function reportDeal(
   sessionSubmittedDeals.delete(dealId);
   currentDealsSnapshot = currentDealsSnapshot.filter((d) => d.id !== dealId);
   notifyDealsListeners();
+
+  return Boolean(movedToModeration);
 }
