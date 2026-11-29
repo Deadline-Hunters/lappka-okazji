@@ -1,7 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  FlatList,
   Linking,
   Pressable,
   StyleSheet,
@@ -35,6 +34,8 @@ type Props = {
   onChange: (updates: Partial<DealFormData>) => void;
 };
 
+export const DEFAULT_PIN_LOCATION_NAME = "Wybrana lokalizacja na mapie";
+
 export function Step2Location({ data, errors, onChange }: Props) {
   const {
     location: userLocation,
@@ -46,19 +47,21 @@ export function Step2Location({ data, errors, onChange }: Props) {
   const [isLoadingStores, setIsLoadingStores] = useState(false);
   const [storeFetchError, setStoreFetchError] = useState<string | null>(null);
   const [camera, setCamera] = useState<CameraTarget | null>(null);
+  const cameraIdRef = useRef(0);
 
   const selectedPoint = data.location ?? userLocation ?? DEFAULT_CENTER;
+  const isStoreLocked = data.selectedStoreId !== null;
 
   const moveCameraTo = useCallback((coords: LatLng) => {
+    cameraIdRef.current += 1;
     setCamera({
       latitude: coords.latitude,
       longitude: coords.longitude,
       zoom: 16,
-      id: Date.now(),
+      id: cameraIdRef.current,
     });
   }, []);
 
-  // Load nearby stores around the selected location
   const loadStores = useCallback(async (centerPoint: LatLng) => {
     try {
       setIsLoadingStores(true);
@@ -75,11 +78,16 @@ export function Step2Location({ data, errors, onChange }: Props) {
     }
   }, []);
 
-  // Initialize location on mount if not already set
   useEffect(() => {
     if (!data.location) {
       const initialPoint = userLocation ?? DEFAULT_CENTER;
-      onChange({ location: initialPoint });
+      onChange({
+        location: initialPoint,
+        storeName:
+          data.storeName.trim() !== ""
+            ? data.storeName
+            : DEFAULT_PIN_LOCATION_NAME,
+      });
       void loadStores(initialPoint);
     } else {
       void loadStores(data.location);
@@ -87,22 +95,26 @@ export function Step2Location({ data, errors, onChange }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Handle manual map pin move or tap
+  // Manual map tap or draggable pin move: unlocks inputs and resets any previously selected store
   const handleLocationChange = async (newPoint: LatLng) => {
+    const wasStoreSelected = data.selectedStoreId !== null;
+    const trimmedName = data.storeName.trim();
+
     onChange({
       location: newPoint,
-      // If manually picking point, clear store ID but preserve or provide a clear location name
       selectedStoreId: null,
-      storeName:
-        data.storeName.trim() !== ""
+      storeName: wasStoreSelected
+        ? DEFAULT_PIN_LOCATION_NAME
+        : trimmedName !== ""
           ? data.storeName
-          : "Wybrany punkt na mapie",
+          : DEFAULT_PIN_LOCATION_NAME,
+      storeAddress: wasStoreSelected ? "" : data.storeAddress,
     });
     moveCameraTo(newPoint);
     void loadStores(newPoint);
   };
 
-  // Handle store selection from map or list
+  // Selecting an existing store from a map pin or the nearby list locks the store fields
   const handleSelectStore = async (storeId: string) => {
     const store = stores.find((s) => s.id === storeId);
     if (!store) return;
@@ -117,22 +129,20 @@ export function Step2Location({ data, errors, onChange }: Props) {
     moveCameraTo(coords);
   };
 
-  // Recenter on user's current GPS position
-  const handleUseGps = async () => {
-    const pos = await refreshGps();
-    if (pos) {
-      onChange({
-        location: pos,
-        selectedStoreId: null,
-        storeName: "Moja aktualna lokalizacja",
-        storeAddress: "",
-      });
-      moveCameraTo(pos);
-      void loadStores(pos);
-    }
+  const handleUseMyLocation = async () => {
+    const pos = (await refreshGps()) ?? userLocation;
+    if (!pos) return;
+
+    onChange({
+      location: pos,
+      selectedStoreId: null,
+      storeName: DEFAULT_PIN_LOCATION_NAME,
+      storeAddress: "",
+    });
+    moveCameraTo(pos);
+    void loadStores(pos);
   };
 
-  // Map stores to standard MapMarker items for DealsMap
   const storeMarkers = useMemo<MapMarker[]>(
     () =>
       stores.map((store) => ({
@@ -151,7 +161,7 @@ export function Step2Location({ data, errors, onChange }: Props) {
 
   return (
     <View style={styles.container}>
-      {/* 1. Status GPS i szybkie centrowanie */}
+      {/* 1. GPS status & recenter */}
       <View style={styles.gpsRow}>
         <View style={styles.gpsStatus}>
           <Text style={styles.gpsStatusLabel}>Status lokalizacji:</Text>
@@ -167,26 +177,25 @@ export function Step2Location({ data, errors, onChange }: Props) {
         <Button
           variant="tonal"
           size="sm"
-          icon="navigate-outline"
-          label="Mój GPS"
-          onPress={handleUseGps}
+          icon="location-outline"
+          label="Moja lokalizacja"
+          onPress={handleUseMyLocation}
         />
       </View>
 
-      {gpsStatus === "denied" && (
+      {gpsStatus === "denied" ? (
         <View style={styles.warningNotice}>
           <Text style={styles.warningText}>
             Dostęp do GPS jest wyłączony. Użyto domyślnego punktu w Krakowie.
             Możesz przesunąć pinezkę lub wybrać sklep z listy poniżej.
           </Text>
         </View>
-      )}
+      ) : null}
 
-      {/* 2. Interaktywna mapa z pinezką */}
+      {/* 2. Interactive map with draggable pin */}
       <View style={styles.mapCard}>
         <Text style={styles.mapHint}>
-          👉 Dotknij mapy lub przeciągnij pinezkę, aby dokładnie wskazać
-          miejsce:
+          Dotknij mapy, przeciągnij pinezkę lub kliknij wybrany sklep:
         </Text>
         <View style={styles.mapContainer}>
           <DealsMap
@@ -205,42 +214,70 @@ export function Step2Location({ data, errors, onChange }: Props) {
               }
             }}
             onOpenUrl={async (url) => {
-              void Linking.openURL(url);
+              await Linking.openURL(url);
             }}
             dom={{ style: styles.mapElement, scrollEnabled: false }}
           />
         </View>
       </View>
 
-      {errors.location && (
+      {errors.location ? (
         <Text style={styles.errorText}>{errors.location}</Text>
-      )}
+      ) : null}
 
-      {/* 3. Wybrana lokalizacja - podgląd */}
+      {/* 3. Selected location details */}
       <Card elevation="sm" bordered style={styles.selectedLocationCard}>
-        <Text style={styles.selectedLabel}>Aktualnie wybrana lokalizacja:</Text>
-        <Text style={styles.selectedName}>
-          {data.storeName || "Wybrany punkt na mapie"}
-        </Text>
-        {data.storeAddress ? (
-          <Text style={styles.selectedAddress}>{data.storeAddress}</Text>
-        ) : null}
+        <View style={styles.selectedHeaderRow}>
+          <Text style={styles.selectedLabel}>Wybrana lokalizacja:</Text>
+          {isStoreLocked ? (
+            <Badge tone="primary" label="Wybrany sklep" />
+          ) : (
+            <Badge tone="muted" label="Własny punkt" />
+          )}
+        </View>
+
         <Text style={styles.selectedCoords}>
           Współrzędne: {selectedPoint.latitude.toFixed(5)},{" "}
           {selectedPoint.longitude.toFixed(5)}
         </Text>
 
-        <TextField
-          label="Nazwa sklepu / miejsca *"
-          placeholder="np. Biedronka, Żabka, Restauracja..."
-          value={data.storeName}
-          onChangeText={(storeName) => onChange({ storeName })}
-          error={errors.storeName}
-          containerStyle={styles.nameInput}
-        />
+        <View style={isStoreLocked ? styles.lockedInputs : undefined}>
+          <TextField
+            label="Nazwa sklepu / miejsca *"
+            hint={isStoreLocked ? "zablokowane (sklep z mapy)" : undefined}
+            placeholder="np. Biedronka, Żabka, Piekarnia..."
+            value={data.storeName}
+            editable={!isStoreLocked}
+            clearable={!isStoreLocked}
+            maxLength={120}
+            onChangeText={(storeName) => onChange({ storeName })}
+            error={errors.storeName}
+            containerStyle={styles.fieldSpacing}
+          />
+
+          <TextField
+            label="Adres"
+            hint={isStoreLocked ? "zablokowane" : "opcjonalnie"}
+            placeholder="np. ul. Floriańska 12"
+            value={data.storeAddress}
+            editable={!isStoreLocked}
+            clearable={!isStoreLocked}
+            maxLength={200}
+            onChangeText={(storeAddress) => onChange({ storeAddress })}
+            error={errors.storeAddress}
+            containerStyle={styles.fieldSpacing}
+          />
+        </View>
+
+        {isStoreLocked ? (
+          <Text style={styles.lockedHint}>
+            Kliknij w inne miejsce na mapie lub przesuń pinezkę, aby odblokować
+            edycję nazwy i adresu.
+          </Text>
+        ) : null}
       </Card>
 
-      {/* 4. Lista pobliskich sklepów */}
+      {/* 4. Nearby stores list */}
       <View style={styles.storesSection}>
         <Text style={styles.sectionTitle}>Pobliskie sklepy i punkty:</Text>
         <Text style={styles.sectionSubtitle}>
@@ -257,66 +294,67 @@ export function Step2Location({ data, errors, onChange }: Props) {
           </View>
         ) : storeFetchError ? (
           <EmptyState
+            card
             tone="danger"
             title="Błąd pobierania"
             message={storeFetchError}
             action={{
               label: "Spróbuj ponownie",
-              onPress: () => loadStores(selectedPoint),
+              onPress: () => void loadStores(selectedPoint),
             }}
           />
         ) : stores.length === 0 ? (
           <EmptyState
+            card
             title="Brak zapisanych sklepów"
             message="W promieniu 5 km nie ma zarejestrowanych sklepów. Możesz wpisać własną nazwę powyżej."
           />
         ) : (
-          <FlatList
-            data={stores}
-            keyExtractor={(item) => item.id}
-            scrollEnabled={false}
-            ItemSeparatorComponent={() => <View style={styles.separator} />}
-            renderItem={({ item }) => {
+          <View style={styles.storesList}>
+            {stores.map((item, index) => {
               const isSelected = data.selectedStoreId === item.id;
               return (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: isSelected }}
-                  onPress={() => handleSelectStore(item.id)}
-                  style={[
-                    styles.storeItem,
-                    isSelected && styles.storeItemSelected,
-                  ]}
-                >
-                  <View style={styles.storeIconWrap}>
-                    <Text style={styles.storeIcon}>🏪</Text>
-                  </View>
+                <View key={item.id}>
+                  {index > 0 ? <View style={styles.separator} /> : null}
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: isSelected }}
+                    onPress={() => void handleSelectStore(item.id)}
+                    style={[
+                      styles.storeItem,
+                      isSelected && styles.storeItemSelected,
+                    ]}
+                  >
+                    <View style={styles.storeIconWrap}>
+                      <Text style={styles.storeIcon}>🏪</Text>
+                    </View>
 
-                  <View style={styles.storeInfo}>
-                    <Text
-                      style={[
-                        styles.storeItemName,
-                        isSelected && styles.storeItemNameSelected,
-                      ]}
-                    >
-                      {item.name}
-                    </Text>
-                    {item.address ? (
-                      <Text style={styles.storeItemAddress}>
-                        {item.address}
+                    <View style={styles.storeInfo}>
+                      <Text
+                        style={[
+                          styles.storeItemName,
+                          isSelected && styles.storeItemNameSelected,
+                        ]}
+                      >
+                        {item.name}
+                      </Text>
+                      {item.address ? (
+                        <Text style={styles.storeItemAddress}>
+                          {item.address}
+                        </Text>
+                      ) : null}
+                    </View>
+
+                    {item.distanceMeters !== undefined ? (
+                      <Text style={styles.distanceBadge}>
+                        {formatDistance(item.distanceMeters)}
                       </Text>
                     ) : null}
-                  </View>
-
-                  {item.distanceMeters !== undefined ? (
-                    <Text style={styles.distanceBadge}>
-                      {formatDistance(item.distanceMeters)}
-                    </Text>
-                  ) : null}
-                </Pressable>
+                  </Pressable>
+                </View>
               );
-            }}
-          />
+            })}
+          </View>
         )}
       </View>
     </View>
@@ -331,11 +369,13 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    gap: spacing.sm,
   },
   gpsStatus: {
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.xs,
+    flexShrink: 1,
   },
   gpsStatusLabel: {
     fontSize: 12,
@@ -377,31 +417,39 @@ const styles = StyleSheet.create({
     padding: spacing.md,
     gap: spacing.xs,
   },
+  selectedHeaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: spacing.sm,
+  },
   selectedLabel: {
-    fontSize: 12,
-    color: colors.textMuted,
-    fontWeight: "500",
-  },
-  selectedName: {
-    fontSize: 16,
-    fontWeight: "700",
-    color: colors.text,
-  },
-  selectedAddress: {
     fontSize: 13,
-    color: colors.textMuted,
+    color: colors.text,
+    fontWeight: "700",
   },
   selectedCoords: {
     fontSize: 11,
     color: colors.textMuted,
     fontFamily: "monospace",
-    marginTop: 2,
   },
-  nameInput: {
-    marginTop: spacing.sm,
+  fieldSpacing: {
+    marginTop: spacing.xs,
+  },
+  lockedInputs: {
+    opacity: 0.65,
+  },
+  lockedHint: {
+    fontSize: 12,
+    color: colors.textMuted,
+    marginTop: spacing.xs,
+    lineHeight: 16,
   },
   storesSection: {
     gap: spacing.xs,
+  },
+  storesList: {
+    marginTop: spacing.xs,
   },
   sectionTitle: {
     fontSize: 15,
@@ -434,6 +482,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.sm,
     borderRadius: radius.md,
     gap: spacing.sm,
+    minHeight: 48,
   },
   storeItemSelected: {
     backgroundColor: colors.primarySoft,

@@ -140,29 +140,11 @@ Helpers:
 
 ## Deal submission form (`features/deals/form/`)
 
-- Route: `/add-deal` (`src/app/add-deal.tsx`). Only authenticated users can access the form; unauthenticated users are gated with a redirect to `/auth` (or dev bypass indicator in DEV mode).
+- Route: `/add-deal` (`src/app/add-deal.tsx`). Entry buttons and submission are gated with `useRequireAccount()`.
 - 3-step wizard:
-  - Step 1: photo (`expo-image-picker`), title, category (`CATEGORIES`), optional price.
-  - Step 2: location on MapLibre DOM component (`DealsMap.tsx`), GPS detection, draggable pin, store selection list (`storeLocationsService.ts` calling `locations_near` RPC).
-  - Step 3: validity date, optional hint/description, complete summary card, publication button.
-- Local profanity moderation (`features/deals/validation/profanity.ts`): standalone Polish profanity matcher with Polish roots, leetspeak resolution, diacritics normalization, and false-positive whitelisting (e.g. "sukienka", "kuchnia").
-- Supabase Storage: bucket `deal-images` stores user photos under `${userId}/${fileName}` with RLS policies restricting write access to the authenticated owner. Cleanup of orphaned files is handled on RPC error.
-
-## Documentation maintenance
-
-Agents are strictly required to keep the root `README.md` in sync with the repository state:
-
-1. **Mandatory README updates on impact:** Agents must update `README.md` whenever introducing a change that impacts project documentation.
-2. **Same-task scope:** Any update to `README.md` must be completed within the exact same task/PR as the accompanying application changes.
-3. **Specific triggers for documentation updates:**
-   - Adding new features, views, or capabilities.
-   - Modifying, deprecating, or removing existing features.
-   - Changes to architecture, modules, or directory structure.
-   - Adding, updating, or removing dependencies.
-   - Changes to environment configuration (`.env`, environment variables).
-   - Changes to installation, setup, services (e.g. Supabase, Docker), or run scripts.
-   - Changes to underlying technologies, libraries, or external integrations.
-4. **Reflect factual implementation:** `README.md` must always reflect the factual, implemented reality of the repository, never aspirational plans or design goals alone.
-5. **No mock/placeholder misrepresentation:** Never mark or describe a feature as implemented if it is currently only a mockup, placeholder, prototype, or documented idea. Always clearly distinguish between fully implemented, partial/mocked, and planned features.
-6. **No unnecessary modifications:** If a change does not affect the content or accuracy of `README.md`, do not modify the file unnecessarily.
-7. **Pre-completion verification:** Before marking any task as complete, verify that `README.md` remains accurate, up-to-date, and that no relevant changes were omitted.
+  - Step 1: optional photo (`expo-image-picker`), title, category (`CATEGORIES`), and optional offer value (`Cena` where `0` = Gratis and empty = `null`, or `Zniżka (%)` saved as `discount_label`).
+  - Step 2: location on MapLibre DOM component (`DealsMap.tsx`), GPS centering (`Moja lokalizacja`), draggable pin, and store selection (`locations_near` RPC). Selecting a store locks the name/address fields; tapping/dragging away unlocks them and resets to a custom map point.
+  - Step 3: validity date, optional hint/description, summary card, and publication button with duplicate-submit protection and Polish error toasts.
+- Moderation & reporting: `submit_deal` publishes immediately (`moderation_status = 'approved'`) after client/DB validation; `report_deal` records a report in `deal_reports` and moves an approved deal to `'pending'` moderation.
+- Local profanity check (`features/deals/validation/profanity.ts`): whole-word Polish vulgarisms dictionary (with inflections, diacritics stripping, and basic leetspeak normalization).
+- Supabase Storage: bucket `deal-images` stores user photos under `${userId}/${fileName}` with RLS policies restricting write/delete access to the authenticated owner and automatic cleanup on RPC failure.

@@ -1,23 +1,27 @@
+import type { LatLng } from "@/lib/geo";
+
 import type { DealCategory } from "../types";
 import { hasProfanity, PROFANITY_ERROR_MESSAGE } from "./profanity";
-import type { LatLng } from "../../../lib/geo";
 
 export type ExpirationType = "today" | "tomorrow" | "custom";
+export type OfferValueMode = "price" | "discount";
 
 export type DealFormData = {
-  // Step 1: Szczegóły okazji
+  // Step 1: Deal details
   title: string;
   category: DealCategory | null;
   imageUri: string | null;
+  offerMode: OfferValueMode;
   price?: number;
+  discountPercentage?: number;
 
-  // Step 2: Lokalizacja okazji
+  // Step 2: Location
   location: LatLng | null;
   selectedStoreId: string | null;
   storeName: string;
   storeAddress: string;
 
-  // Step 3: Publikacja okazji
+  // Step 3: Validity & hint
   expirationType: ExpirationType;
   customDate: Date | null;
   description: string;
@@ -27,8 +31,10 @@ export type DealFormErrors = {
   title?: string;
   category?: string;
   price?: string;
+  discountPercentage?: string;
   location?: string;
   storeName?: string;
+  storeAddress?: string;
   validUntil?: string;
   description?: string;
 };
@@ -37,7 +43,9 @@ export const INITIAL_FORM_DATA: DealFormData = {
   title: "",
   category: null,
   imageUri: null,
+  offerMode: "price",
   price: undefined,
+  discountPercentage: undefined,
 
   location: null,
   selectedStoreId: null,
@@ -56,13 +64,11 @@ export function getCalculatedExpirationDate(
   const date = new Date();
 
   if (type === "today") {
-    // End of today: 23:59:59
     date.setHours(23, 59, 59, 999);
     return date;
   }
 
   if (type === "tomorrow") {
-    // End of tomorrow: 23:59:59
     date.setDate(date.getDate() + 1);
     date.setHours(23, 59, 59, 999);
     return date;
@@ -72,7 +78,6 @@ export function getCalculatedExpirationDate(
     return customDate instanceof Date ? customDate : new Date(customDate);
   }
 
-  // Fallback: 3 days ahead
   date.setDate(date.getDate() + 3);
   date.setHours(23, 59, 59, 999);
   return date;
@@ -99,8 +104,23 @@ export function validateStep1(data: Partial<DealFormData>): {
     errors.category = "Wybierz kategorię okazji";
   }
 
-  if (data.price != null && (isNaN(data.price) || data.price < 0)) {
-    errors.price = "Cena nie może być ujemna";
+  const mode = data.offerMode ?? "price";
+  if (mode === "price" && data.price != null) {
+    if (Number.isNaN(data.price) || data.price < 0) {
+      errors.price = "Cena nie może być ujemna";
+    } else if (data.price > 999999.99) {
+      errors.price = "Cena jest zbyt wysoka";
+    }
+  }
+
+  if (mode === "discount" && data.discountPercentage != null) {
+    if (
+      !Number.isInteger(data.discountPercentage) ||
+      data.discountPercentage < 1 ||
+      data.discountPercentage > 99
+    ) {
+      errors.discountPercentage = "Podaj zniżkę w zakresie od 1 do 99%";
+    }
   }
 
   return {
@@ -115,17 +135,32 @@ export function validateStep2(data: Partial<DealFormData>): {
 } {
   const errors: DealFormErrors = {};
 
-  if (!data.location) {
-    errors.location = "Wybierz lokalizację okazji na mapie";
+  if (
+    !data.location ||
+    data.location.latitude < -90 ||
+    data.location.latitude > 90 ||
+    data.location.longitude < -180 ||
+    data.location.longitude > 180
+  ) {
+    errors.location = "Wybierz prawidłową lokalizację okazji na mapie";
   }
 
   const trimmedStore = (data.storeName ?? "").trim();
   if (!trimmedStore) {
-    errors.storeName = "Wybierz sklep z listy lub wskaż miejsce na mapie";
+    errors.storeName = "Wybierz sklep z listy lub wpisz nazwę miejsca";
   } else if (trimmedStore.length > 120) {
     errors.storeName = "Nazwa miejsca może mieć maksymalnie 120 znaków";
-  } else if (hasProfanity(trimmedStore)) {
+  } else if (!data.selectedStoreId && hasProfanity(trimmedStore)) {
     errors.storeName = PROFANITY_ERROR_MESSAGE;
+  }
+
+  const trimmedAddress = (data.storeAddress ?? "").trim();
+  if (trimmedAddress) {
+    if (trimmedAddress.length > 200) {
+      errors.storeAddress = "Adres może mieć maksymalnie 200 znaków";
+    } else if (!data.selectedStoreId && hasProfanity(trimmedAddress)) {
+      errors.storeAddress = PROFANITY_ERROR_MESSAGE;
+    }
   }
 
   return {

@@ -8,7 +8,7 @@ import { FilterChips } from "@/components/FilterChips";
 import { SearchBar } from "@/components/SearchBar";
 import { useUserLocation } from "@/features/map/useUserLocation";
 import { DEFAULT_CENTER, distanceInMeters } from "@/lib/geo";
-import { colors, spacing } from "@/theme";
+import { colors, radius, shadows, spacing } from "@/theme";
 
 import { DealCard } from "./components/DealCard";
 import { DealsLocationBanner } from "./components/DealsLocationBanner";
@@ -155,7 +155,10 @@ export function DealsScreen() {
           size="md"
           icon="add"
           label="Dodaj okazję"
-          onPress={() => router.push("/add-deal")}
+          onPress={() => {
+            if (!requireAccount()) return;
+            router.push("/add-deal");
+          }}
           style={styles.fabButton}
         />
       </View>
@@ -192,13 +195,10 @@ const styles = StyleSheet.create({
     right: spacing.md,
     bottom: spacing.md,
     zIndex: 10,
-    elevation: 4,
-    shadowColor: "#000",
-    shadowOpacity: 0.18,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 3 },
+    borderRadius: radius.pill,
+    ...shadows.lg,
   },
   fabButton: {
-    borderRadius: 24,
+    borderRadius: radius.pill,
   },
 });

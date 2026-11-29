@@ -7,7 +7,6 @@ import {
   type ComponentRef,
 } from "react";
 import {
-  Alert,
   BackHandler,
   KeyboardAvoidingView,
   Platform,
@@ -21,6 +20,7 @@ import { Badge } from "@/components/Badge";
 import { Button } from "@/components/Button";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { Toast } from "@/components/Toast";
+import { Alert } from "@/lib/alert";
 import { useAuthSession, useRequireAccount } from "@/lib/auth-session";
 import { colors, spacing } from "@/theme";
 
@@ -40,6 +40,13 @@ import {
 
 type Step = 1 | 2 | 3;
 
+type ToastState = {
+  id: number;
+  message: string;
+};
+
+const REDIRECT_DELAY_MS = 1500;
+
 export function AddDealScreen() {
   const { session } = useAuthSession();
   const requireAccount = useRequireAccount();
@@ -48,22 +55,44 @@ export function AddDealScreen() {
   const [formData, setFormData] = useState<DealFormData>(INITIAL_FORM_DATA);
   const [errors, setErrors] = useState<DealFormErrors>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
-  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const [toast, setToast] = useState<ToastState | null>(null);
 
-  // Scroll to top when changing steps
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const submittingRef = useRef(false);
+  const redirectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const toastIdRef = useRef(0);
+
+  const showToast = useCallback((message: string) => {
+    toastIdRef.current += 1;
+    setToast({ id: toastIdRef.current, message });
+  }, []);
+
+  const hideToast = useCallback(() => setToast(null), []);
+
   useEffect(() => {
     scrollRef.current?.scrollTo({ y: 0, animated: false });
   }, [currentStep]);
 
-  // Check if user has entered any data (to confirm before abandoning form)
+  useEffect(() => {
+    return () => {
+      if (redirectTimerRef.current) {
+        clearTimeout(redirectTimerRef.current);
+      }
+    };
+  }, []);
+
   const isDirty =
     formData.title.trim() !== "" ||
     formData.category !== null ||
     formData.imageUri !== null ||
+    formData.price != null ||
+    formData.discountPercentage != null ||
+    formData.selectedStoreId !== null ||
     formData.description.trim() !== "";
 
   const handleBack = useCallback(() => {
+    if (submittingRef.current) return;
+
     if (currentStep > 1) {
       setCurrentStep((prev) => (prev - 1) as Step);
       return;
@@ -87,7 +116,6 @@ export function AddDealScreen() {
     }
   }, [currentStep, isDirty]);
 
-  // Handle hardware Android back button
   useEffect(() => {
     if (Platform.OS === "web") return;
 
@@ -105,12 +133,11 @@ export function AddDealScreen() {
 
   const updateFormData = (updates: Partial<DealFormData>) => {
     setFormData((prev) => ({ ...prev, ...updates }));
-    // Clear field-level errors when field is updated
     setErrors((prev) => {
       const next = { ...prev };
-      Object.keys(updates).forEach((k) => {
-        delete next[k as keyof DealFormErrors];
-      });
+      for (const key of Object.keys(updates)) {
+        delete next[key as keyof DealFormErrors];
+      }
       return next;
     });
   };
@@ -135,37 +162,45 @@ export function AddDealScreen() {
       }
       setErrors({});
       setCurrentStep(3);
-      return;
     }
   };
 
   const handleSubmit = async () => {
+    // Synchronous guard prevents duplicate submissions on rapid taps or during redirect delay
+    if (submittingRef.current) return;
     if (!requireAccount()) return;
 
     const fullValidation = validateAll(formData);
     if (!fullValidation.isValid) {
       setErrors(fullValidation.errors);
+      showToast("Sprawdź poprawność pól formularza.");
       return;
     }
 
-    // Non-guests always have a session here (the root layout redirects others to /auth).
     const userId = session?.user.id;
     if (!userId) return;
 
-    try {
-      setIsSubmitting(true);
+    submittingRef.current = true;
+    setIsSubmitting(true);
 
+    try {
       await submitDeal(formData, userId);
 
-      setToastMessage("Okazja została pomyślnie opublikowana!");
+      showToast("Okazja została pomyślnie opublikowana!");
 
-      setTimeout(() => {
-        router.replace("/(tabs)/deals");
-      }, 1500);
+      redirectTimerRef.current = setTimeout(() => {
+        router.replace("/(tabs)");
+      }, REDIRECT_DELAY_MS);
     } catch (err) {
       console.error("[AddDealScreen] Failed to publish deal:", err);
-    } finally {
+      submittingRef.current = false;
       setIsSubmitting(false);
+
+      const errorMessage =
+        err instanceof Error && err.message
+          ? err.message
+          : "Nie udało się opublikować okazji. Spróbuj ponownie później.";
+      showToast(errorMessage);
     }
   };
 
@@ -196,25 +231,26 @@ export function AddDealScreen() {
             ref={scrollRef}
             contentContainerStyle={styles.scrollContent}
             keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
             showsVerticalScrollIndicator={false}
           >
-            {currentStep === 1 && (
+            {currentStep === 1 ? (
               <Step1Details
                 data={formData}
                 errors={errors}
                 onChange={updateFormData}
               />
-            )}
+            ) : null}
 
-            {currentStep === 2 && (
+            {currentStep === 2 ? (
               <Step2Location
                 data={formData}
                 errors={errors}
                 onChange={updateFormData}
               />
-            )}
+            ) : null}
 
-            {currentStep === 3 && (
+            {currentStep === 3 ? (
               <Step3Publish
                 data={formData}
                 errors={errors}
@@ -222,9 +258,8 @@ export function AddDealScreen() {
                 onChange={updateFormData}
                 onSubmit={handleSubmit}
               />
-            )}
+            ) : null}
 
-            {/* Dolne przyciski nawigacji kroków */}
             <View style={styles.navigationRow}>
               {currentStep > 1 ? (
                 <Button
@@ -253,9 +288,11 @@ export function AddDealScreen() {
           </ScrollView>
         </KeyboardAvoidingView>
 
-        {toastMessage && (
-          <Toast message={toastMessage} onHide={() => setToastMessage(null)} />
-        )}
+        <Toast
+          key={toast?.id ?? "toast"}
+          message={toast?.message ?? null}
+          onHide={hideToast}
+        />
       </SafeAreaView>
     </>
   );

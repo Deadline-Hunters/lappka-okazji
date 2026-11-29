@@ -1,10 +1,19 @@
 import { useState } from "react";
-import { Image, Pressable, StyleSheet, Text, View } from "react-native";
+import { Image, StyleSheet, Text, View } from "react-native";
 
 import { Badge } from "@/components/Badge";
 import { Button } from "@/components/Button";
 import { Card } from "@/components/Card";
+import { Chip } from "@/components/FilterChips";
+import {
+  SegmentedControl,
+  type SegmentOption,
+} from "@/components/SegmentedControl";
 import { TextField } from "@/components/TextField";
+import { formatPrice } from "@/lib/format";
+import { colors, radius, spacing } from "@/theme";
+
+import { DEFAULT_PIN_LOCATION_NAME } from "./Step2Location";
 import { CATEGORIES } from "../types";
 import {
   getCalculatedExpirationDate,
@@ -12,7 +21,6 @@ import {
   type DealFormErrors,
   type ExpirationType,
 } from "../validation/dealFormValidation";
-import { colors, radius, spacing } from "@/theme";
 
 type Props = {
   data: DealFormData;
@@ -22,11 +30,13 @@ type Props = {
   onSubmit: () => void;
 };
 
-const EXPIRATION_OPTIONS: { id: ExpirationType; label: string }[] = [
+const EXPIRATION_OPTIONS: readonly SegmentOption<ExpirationType>[] = [
   { id: "today", label: "Dzisiaj" },
   { id: "tomorrow", label: "Jutro" },
   { id: "custom", label: "Własna data" },
 ];
+
+const CUSTOM_DURATION_DAYS = [2, 3, 5, 7, 14] as const;
 
 function formatDate(date: Date): string {
   const day = String(date.getDate()).padStart(2, "0");
@@ -44,7 +54,6 @@ export function Step3Publish({
   onChange,
   onSubmit,
 }: Props) {
-  // Days ahead selector for "custom" date (1..14 days)
   const [daysAhead, setDaysAhead] = useState(3);
 
   const handleExpirationTypeChange = (type: ExpirationType) => {
@@ -72,90 +81,57 @@ export function Step3Publish({
   );
 
   const selectedCategory = data.category ? CATEGORIES[data.category] : null;
+  const hasPrice = data.offerMode === "price" && data.price != null;
+  const hasDiscount =
+    data.offerMode === "discount" && data.discountPercentage != null;
 
   return (
     <View style={styles.container}>
-      {/* 1. Termin ważności */}
+      {/* 1. Expiration date */}
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>Termin ważności okazji *</Text>
         <Text style={styles.sectionSubtitle}>
           Określ, do kiedy oferta jest aktualna dla innych użytkowników:
         </Text>
 
-        <View style={styles.expirationButtonsRow}>
-          {EXPIRATION_OPTIONS.map((opt) => {
-            const isSelected = data.expirationType === opt.id;
+        <SegmentedControl
+          options={EXPIRATION_OPTIONS}
+          value={data.expirationType}
+          onChange={handleExpirationTypeChange}
+        />
 
-            return (
-              <Pressable
-                key={opt.id}
-                accessibilityRole="button"
-                accessibilityState={{ selected: isSelected }}
-                onPress={() => handleExpirationTypeChange(opt.id)}
-                style={[
-                  styles.expirationBtn,
-                  isSelected && styles.expirationBtnSelected,
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.expirationBtnText,
-                    isSelected && styles.expirationBtnTextSelected,
-                  ]}
-                >
-                  {opt.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-
-        {data.expirationType === "custom" && (
+        {data.expirationType === "custom" ? (
           <View style={styles.customDateContainer}>
             <Text style={styles.customDateLabel}>Wybierz czas trwania:</Text>
-            <View style={styles.daysPillsRow}>
-              {[2, 3, 5, 7, 14].map((days) => {
-                const isSelected = daysAhead === days;
-                return (
-                  <Pressable
-                    key={days}
-                    onPress={() => handleDaysAheadChange(days)}
-                    style={[
-                      styles.dayPill,
-                      isSelected && styles.dayPillSelected,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.dayPillText,
-                        isSelected && styles.dayPillTextSelected,
-                      ]}
-                    >
-                      {days} dni
-                    </Text>
-                  </Pressable>
-                );
-              })}
+            <View style={styles.daysPillsRow} accessibilityRole="radiogroup">
+              {CUSTOM_DURATION_DAYS.map((days) => (
+                <Chip
+                  key={days}
+                  label={`${days} dni`}
+                  selected={daysAhead === days}
+                  onPress={() => handleDaysAheadChange(days)}
+                />
+              ))}
             </View>
           </View>
-        )}
+        ) : null}
 
         <View style={styles.datePreviewRow}>
           <Text style={styles.datePreviewLabel}>Ważna do:</Text>
           <Badge tone="accent" label={formatDate(calculatedExpiration)} />
         </View>
 
-        {errors.validUntil && (
+        {errors.validUntil ? (
           <Text style={styles.errorText}>{errors.validUntil}</Text>
-        )}
+        ) : null}
       </View>
 
-      {/* 2. Wskazówka dla łowców (opcjonalna) */}
+      {/* 2. Optional hint */}
       <View style={styles.section}>
         <TextField
           label="Wskazówka dla innych"
           hint="opcjonalnie"
-          placeholder="np. 'Promocja widoczna przy kasie, tylko z kartą Moja Biedronka' lub 'Stoisko z pieczywem na końcu sklepu'"
+          placeholder="np. Promocja widoczna przy kasie, tylko z kartą sklepu"
           value={data.description}
           onChangeText={(description) => onChange({ description })}
           error={errors.description}
@@ -168,7 +144,7 @@ export function Step3Publish({
         </Text>
       </View>
 
-      {/* 3. Podsumowanie przed publikacją */}
+      {/* 3. Summary card */}
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>Podsumowanie</Text>
         <Text style={styles.sectionSubtitle}>
@@ -176,7 +152,6 @@ export function Step3Publish({
         </Text>
 
         <Card elevation="sm" bordered style={styles.summaryCard}>
-          {/* Miniatura zdjęcia */}
           {data.imageUri ? (
             <View style={styles.summaryPhotoRow}>
               <Image
@@ -187,7 +162,7 @@ export function Step3Publish({
               <View style={styles.summaryPhotoInfo}>
                 <Badge tone="accent" label="Zdjęcie dołączone" />
                 <Text style={styles.summaryPhotoHint}>
-                  Zostanie przesłane do chmury po kliknięciu publikuj
+                  Zostanie przesłane podczas publikacji okazji
                 </Text>
               </View>
             </View>
@@ -202,7 +177,6 @@ export function Step3Publish({
 
           <View style={styles.summaryDivider} />
 
-          {/* Tytuł i kategoria */}
           <View style={styles.summaryRow}>
             <Text style={styles.summaryLabel}>Tytuł:</Text>
             <Text style={styles.summaryValueTitle}>{data.title || "-"}</Text>
@@ -220,21 +194,27 @@ export function Step3Publish({
             )}
           </View>
 
-          {data.price != null && (
+          {hasPrice ? (
             <View style={styles.summaryRow}>
               <Text style={styles.summaryLabel}>Cena:</Text>
               <Text style={styles.summaryPrice}>
-                {data.price === 0 ? "Gratis" : `${data.price.toFixed(2)} zł`}
+                {data.price === 0 ? "Gratis" : formatPrice(data.price!)}
               </Text>
             </View>
-          )}
+          ) : null}
 
-          {/* Miejsce */}
+          {hasDiscount ? (
+            <View style={styles.summaryRow}>
+              <Text style={styles.summaryLabel}>Zniżka:</Text>
+              <Badge tone="highlight" label={`-${data.discountPercentage}%`} />
+            </View>
+          ) : null}
+
           <View style={styles.summaryRow}>
             <Text style={styles.summaryLabel}>Lokalizacja:</Text>
             <View style={styles.summaryLocationBlock}>
               <Text style={styles.summaryValueBold}>
-                {data.storeName || "Wybrany punkt na mapie"}
+                {data.storeName || DEFAULT_PIN_LOCATION_NAME}
               </Text>
               {data.storeAddress ? (
                 <Text style={styles.summaryValueMuted}>
@@ -244,7 +224,6 @@ export function Step3Publish({
             </View>
           </View>
 
-          {/* Ważność */}
           <View style={styles.summaryRow}>
             <Text style={styles.summaryLabel}>Ważność:</Text>
             <Text style={styles.summaryValue}>
@@ -252,7 +231,6 @@ export function Step3Publish({
             </Text>
           </View>
 
-          {/* Wskazówka */}
           {data.description.trim() ? (
             <View style={styles.summaryRow}>
               <Text style={styles.summaryLabel}>Wskazówka:</Text>
@@ -264,7 +242,7 @@ export function Step3Publish({
         </Card>
       </View>
 
-      {/* 4. Przycisk Publikuj */}
+      {/* 4. Submit button */}
       <View style={styles.submitSection}>
         <Button
           variant="primary"
@@ -277,8 +255,8 @@ export function Step3Publish({
           style={styles.submitButton}
         />
         <Text style={styles.disclaimerText}>
-          Publikując okazję pomagasz lokalnej społeczności oszczędzać każdego
-          dnia!
+          Okazja pojawi się od razu na mapie po przejściu automatycznej
+          weryfikacji.
         </Text>
       </View>
     </View>
@@ -302,38 +280,9 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
     marginBottom: spacing.xs,
   },
-  expirationButtonsRow: {
-    flexDirection: "row",
-    gap: spacing.sm,
-  },
-  expirationBtn: {
-    flex: 1,
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.sm,
-    borderRadius: radius.md,
-    backgroundColor: colors.surface,
-    borderWidth: 1.5,
-    borderColor: colors.border,
-    alignItems: "center",
-    justifyContent: "center",
-    minHeight: 44,
-  },
-  expirationBtnSelected: {
-    backgroundColor: colors.primarySoft,
-    borderColor: colors.primary,
-  },
-  expirationBtnText: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: colors.inactiveFilterText,
-  },
-  expirationBtnTextSelected: {
-    color: colors.primaryDark,
-    fontWeight: "700",
-  },
   customDateContainer: {
     padding: spacing.sm,
-    backgroundColor: colors.surfaceMuted,
+    backgroundColor: colors.surfaceContainerLow,
     borderRadius: radius.md,
     gap: spacing.xs,
     marginTop: spacing.xs,
@@ -345,27 +294,8 @@ const styles = StyleSheet.create({
   },
   daysPillsRow: {
     flexDirection: "row",
+    flexWrap: "wrap",
     gap: spacing.xs,
-  },
-  dayPill: {
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-    borderRadius: radius.pill,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  dayPillSelected: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
-  },
-  dayPillText: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: colors.text,
-  },
-  dayPillTextSelected: {
-    color: colors.textInverse,
   },
   datePreviewRow: {
     flexDirection: "row",
@@ -443,7 +373,7 @@ const styles = StyleSheet.create({
   summaryPrice: {
     fontSize: 14,
     fontWeight: "700",
-    color: colors.accent,
+    color: colors.price,
   },
   summaryLocationBlock: {
     flex: 1,

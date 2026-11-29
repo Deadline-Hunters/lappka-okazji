@@ -312,7 +312,10 @@ export function MapScreen() {
                 variant="surface"
                 size="lg"
                 color={colors.primary}
-                onPress={() => router.push("/add-deal")}
+                onPress={() => {
+                  if (!requireAccount()) return;
+                  router.push("/add-deal");
+                }}
                 accessibilityLabel="Dodaj nową okazję"
               />
             </View>

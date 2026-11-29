@@ -159,6 +159,43 @@ export type Database = {
           },
         ];
       };
+      deal_reports: {
+        Row: {
+          created_at: string;
+          deal_id: string;
+          reason: string | null;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          deal_id: string;
+          reason?: string | null;
+          user_id: string;
+        };
+        Update: {
+          created_at?: string;
+          deal_id?: string;
+          reason?: string | null;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "deal_reports_deal_id_fkey";
+            columns: ["deal_id"];
+            isOneToOne: false;
+            referencedRelation: "deals";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "deal_reports_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       deal_votes: {
         Row: {
           created_at: string;
@@ -214,7 +251,7 @@ export type Database = {
           location_id: string;
           moderation_status: Database["public"]["Enums"]["moderation_status"];
           old_price: number | null;
-          price: number;
+          price: number | null;
           title: string;
           updated_at: string;
           valid_until: string;
@@ -234,7 +271,7 @@ export type Database = {
           location_id: string;
           moderation_status?: Database["public"]["Enums"]["moderation_status"];
           old_price?: number | null;
-          price?: number;
+          price?: number | null;
           title: string;
           updated_at?: string;
           valid_until: string;
@@ -253,7 +290,7 @@ export type Database = {
           location_id?: string;
           moderation_status?: Database["public"]["Enums"]["moderation_status"];
           old_price?: number | null;
-          price?: number;
+          price?: number | null;
           title?: string;
           updated_at?: string;
           valid_until?: string;
@@ -373,6 +410,7 @@ export type Database = {
           distance_m: number;
           emoji: string;
           id: string;
+          image_url: string;
           is_mine: boolean;
           latitude: number;
           location_id: string;
@@ -407,6 +445,10 @@ export type Database = {
           longitude: number;
           name: string;
         }[];
+      };
+      report_deal: {
+        Args: { p_deal_id: string; p_reason?: string };
+        Returns: boolean;
       };
       submit_deal: {
         Args: {
