@@ -6,10 +6,16 @@
 --     by the author (`<user_uuid>/<file>.(jpg|png|webp)`), never arbitrary URLs.
 --   * `submit_deal` enforces server-side profanity filtering (`contains_profanity`)
 --     before publishing immediately (`moderation_status = 'approved'`).
---   * `report_deal` records one report per user per deal and moves an approved
---     deal to `'pending'` moderation once 3 distinct users report it.
+--   * `report_deal` records at most one report per user per deal (`PRIMARY KEY (deal_id, user_id)`):
+--       - 1st–2nd distinct user report -> `moderation_status = 'in_moderation'` (flagged for review, still visible on map).
+--       - 3rd+ distinct user report    -> `moderation_status = 'needs_approval'` (hidden from map until moderator approval).
 
--- 1. Storage bucket & RLS policies for deal photos ---------------------------
+-- 1. Extend moderation_status enum -------------------------------------------
+
+alter type public.moderation_status add value if not exists 'in_moderation';
+alter type public.moderation_status add value if not exists 'needs_approval';
+
+-- 2. Storage bucket & RLS policies for deal photos ---------------------------
 
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values (
@@ -48,7 +54,7 @@ create policy "deal_images_auth_delete" on storage.objects
     and (storage.foldername(name))[1] = (select auth.uid())::text
   );
 
--- 2. Deals schema: verified storage path, nullable price, approved default ---
+-- 3. Deals schema & RLS policies for 'in_moderation' visibility --------------
 
 alter table public.deals
   add column if not exists image_url text;
@@ -75,7 +81,51 @@ alter table public.deals
     )
   );
 
--- 3. Server-side Polish profanity dictionary & check -------------------------
+-- Deals in 'approved' or 'in_moderation' (1-2 reports) stay publicly visible and votable;
+-- 'needs_approval' (3+ distinct reports), 'pending', and 'rejected' are hidden from the public.
+drop policy if exists "deals_select_approved_or_own" on public.deals;
+create policy "deals_select_approved_or_own" on public.deals
+  for select
+  to anon, authenticated
+  using (
+    moderation_status::text in ('approved', 'in_moderation')
+    or created_by = (select auth.uid())
+  );
+
+drop policy if exists "deal_votes_insert_own" on public.deal_votes;
+create policy "deal_votes_insert_own" on public.deal_votes
+  for insert
+  to authenticated
+  with check (
+    user_id = (select auth.uid())
+    and exists (
+      select 1
+      from public.deals d
+      where d.id = deal_votes.deal_id
+        and d.moderation_status::text in ('approved', 'in_moderation')
+        and d.valid_until > now()
+        and d.created_by is distinct from (select auth.uid())
+    )
+  );
+
+drop policy if exists "deal_votes_update_own" on public.deal_votes;
+create policy "deal_votes_update_own" on public.deal_votes
+  for update
+  to authenticated
+  using (user_id = (select auth.uid()))
+  with check (
+    user_id = (select auth.uid())
+    and exists (
+      select 1
+      from public.deals d
+      where d.id = deal_votes.deal_id
+        and d.moderation_status::text in ('approved', 'in_moderation')
+        and d.valid_until > now()
+        and d.created_by is distinct from (select auth.uid())
+    )
+  );
+
+-- 4. Server-side Polish profanity dictionary & check -------------------------
 
 create table if not exists public.profanity_words (
   word text not null,
@@ -1181,7 +1231,7 @@ $function$;
 revoke all on function public.contains_profanity(text) from public, anon, authenticated;
 grant execute on function public.contains_profanity(text) to postgres, service_role;
 
--- 4. Moderation trigger: guard status, validate edits & storage ownership ----
+-- 5. Moderation trigger: guard status, validate edits & storage ownership ----
 
 create or replace function public.protect_deal_moderation()
   returns trigger
@@ -1255,7 +1305,7 @@ begin
     old.valid_until,
     old.image_url
   ) then
-    new.moderation_status = 'pending';
+    new.moderation_status = 'needs_approval'::public.moderation_status;
   end if;
 
   return new;
@@ -1265,7 +1315,7 @@ $function$;
 revoke all on function public.protect_deal_moderation() from public, anon, authenticated;
 grant execute on function public.protect_deal_moderation() to postgres, service_role;
 
--- 5. Update deals_near to include image_url ----------------------------------
+-- 6. Update deals_near: keep 'approved' and 'in_moderation' visible ----------
 
 drop function if exists public.deals_near(
   double precision, double precision, integer, boolean, integer
@@ -1343,7 +1393,7 @@ create or replace function public.deals_near (
   )
   join public.deals d on d.location_id = l.id
   join public.categories c on c.id = d.category_id
-  where d.moderation_status = 'approved'
+  where d.moderation_status::text in ('approved', 'in_moderation')
     and (coalesce(p_include_expired, false) or d.valid_until > now())
   order by st_distance(l.location, o.point)
   limit least(greatest(coalesce(p_limit, 200), 1), 500);
@@ -1354,7 +1404,7 @@ revoke all on function public.deals_near(double precision, double precision, int
 grant execute on function public.deals_near(double precision, double precision, integer, boolean, integer)
   to anon, authenticated, postgres, service_role;
 
--- 6. Nearby store locations for the form picker ------------------------------
+-- 7. Nearby store locations for the form picker ------------------------------
 
 create or replace function public.locations_near (
   p_latitude  double precision,
@@ -1402,7 +1452,7 @@ revoke all on function public.locations_near(double precision, double precision,
 grant execute on function public.locations_near(double precision, double precision, integer, integer)
   to anon, authenticated, postgres, service_role;
 
--- 7. Deal submission RPC (profanity check, verified storage path, approved) --
+-- 8. Deal submission RPC (profanity check, verified storage path, approved) --
 
 drop function if exists public.submit_deal(
   text, text, numeric, timestamp with time zone, uuid, text, text,
@@ -1457,7 +1507,6 @@ begin
       using errcode = '22023';
   end if;
 
-  -- Server-side profanity enforcement before instant publication
   if public.contains_profanity(v_title)
     or public.contains_profanity(v_description)
     or public.contains_profanity(v_discount_label)
@@ -1466,7 +1515,6 @@ begin
       using errcode = '22023';
   end if;
 
-  -- Verify image_url is a real object in bucket 'deal-images' uploaded by caller
   if v_image_path is not null then
     if v_image_path !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[A-Za-z0-9_-]+\.(jpg|png|webp)$'
       or (storage.foldername(v_image_path))[1] is distinct from v_user::text
@@ -1580,7 +1628,7 @@ grant execute on function public.submit_deal(
   double precision, double precision, text, numeric, text, text, text
 ) to authenticated, postgres, service_role;
 
--- 8. Deal reporting: threshold of 3 distinct reporters moves deal to pending -
+-- 9. Deal reporting: 1+ report -> 'in_moderation', 3+ distinct -> 'needs_approval' (hidden)
 
 create table if not exists public.deal_reports (
   deal_id    uuid                     not null,
@@ -1608,20 +1656,23 @@ create policy "deal_reports_select_own" on public.deal_reports
   to authenticated
   using (user_id = (select auth.uid()));
 
+drop function if exists public.report_deal(uuid, text);
+
 create or replace function public.report_deal (
   p_deal_id uuid,
   p_reason  text default null
 )
-  returns boolean
+  returns public.moderation_status
   language plpgsql
   security definer
   set search_path to 'public'
   as $function$
 declare
-  v_report_threshold constant integer := 3;
+  v_hide_threshold constant integer := 3;
   v_user uuid := auth.uid();
   v_author uuid;
-  v_report_count bigint;
+  v_status public.moderation_status;
+  v_distinct_reporters bigint;
 begin
   if v_user is null then
     raise exception 'authentication required' using errcode = '28000';
@@ -1631,8 +1682,8 @@ begin
     raise exception 'deal_id is required' using errcode = '22023';
   end if;
 
-  select d.created_by
-  into v_author
+  select d.created_by, d.moderation_status
+  into v_author, v_status
   from public.deals d
   where d.id = p_deal_id;
 
@@ -1659,23 +1710,36 @@ begin
   on conflict (deal_id, user_id) do update set
     reason = coalesce(excluded.reason, public.deal_reports.reason);
 
+  -- deal_reports PK is (deal_id, user_id), so count(*) is strictly distinct users
   select count(*)
-  into v_report_count
+  into v_distinct_reporters
   from public.deal_reports r
   where r.deal_id = p_deal_id;
 
-  if v_report_count >= v_report_threshold then
-    perform set_config('lappka.bypass_moderation_guard', 'true', true);
+  perform set_config('lappka.bypass_moderation_guard', 'true', true);
 
+  if v_distinct_reporters >= v_hide_threshold then
     update public.deals
-    set moderation_status = 'pending'
+    set moderation_status = 'needs_approval'::public.moderation_status
     where id = p_deal_id
-      and moderation_status = 'approved';
-
-    return true;
+      and moderation_status::text in ('approved', 'in_moderation')
+    returning moderation_status into v_status;
+  else
+    update public.deals
+    set moderation_status = 'in_moderation'::public.moderation_status
+    where id = p_deal_id
+      and moderation_status::text = 'approved'
+    returning moderation_status into v_status;
   end if;
 
-  return false;
+  if v_status is null then
+    select d.moderation_status
+    into v_status
+    from public.deals d
+    where d.id = p_deal_id;
+  end if;
+
+  return v_status;
 end;
 $function$;
 

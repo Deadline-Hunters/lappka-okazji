@@ -360,14 +360,15 @@ export async function submitDeal(
 }
 
 /**
- * Reports a deal for violating community rules (3 distinct reports move it to pending moderation)
- * and hides it immediately in the reporting user's session.
+ * Reports a deal for violating community rules:
+ * - 1st–2nd distinct user report moves it to `in_moderation` (stays visible on map).
+ * - 3rd+ distinct user report moves it to `needs_approval` and hides it from the map.
  */
 export async function reportDeal(
   dealId: string,
   reason?: string,
-): Promise<boolean> {
-  const { data: movedToModeration, error } = await supabase.rpc("report_deal", {
+): Promise<Database["public"]["Enums"]["moderation_status"]> {
+  const { data: nextStatus, error } = await supabase.rpc("report_deal", {
     p_deal_id: dealId,
     p_reason: reason?.trim() || undefined,
   });
@@ -385,10 +386,16 @@ export async function reportDeal(
     throw new Error("Nie udało się zgłosić okazji. Spróbuj ponownie później.");
   }
 
-  reportedDealIds.add(dealId);
-  sessionSubmittedDeals.delete(dealId);
-  currentDealsSnapshot = currentDealsSnapshot.filter((d) => d.id !== dealId);
-  notifyDealsListeners();
+  if (
+    nextStatus === "needs_approval" ||
+    nextStatus === "pending" ||
+    nextStatus === "rejected"
+  ) {
+    reportedDealIds.add(dealId);
+    sessionSubmittedDeals.delete(dealId);
+    currentDealsSnapshot = currentDealsSnapshot.filter((d) => d.id !== dealId);
+    notifyDealsListeners();
+  }
 
-  return Boolean(movedToModeration);
+  return nextStatus;
 }

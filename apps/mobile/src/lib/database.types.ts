@@ -462,7 +462,7 @@ export type Database = {
       };
       report_deal: {
         Args: { p_deal_id: string; p_reason?: string };
-        Returns: boolean;
+        Returns: Database["public"]["Enums"]["moderation_status"];
       };
       submit_deal: {
         Args: {
@@ -486,7 +486,12 @@ export type Database = {
     };
     Enums: {
       deal_vote: "confirm" | "deny";
-      moderation_status: "pending" | "approved" | "rejected";
+      moderation_status:
+        | "pending"
+        | "approved"
+        | "rejected"
+        | "in_moderation"
+        | "needs_approval";
     };
     CompositeTypes: {
       [_ in never]: never;
@@ -615,7 +620,13 @@ export const Constants = {
   public: {
     Enums: {
       deal_vote: ["confirm", "deny"],
-      moderation_status: ["pending", "approved", "rejected"],
+      moderation_status: [
+        "pending",
+        "approved",
+        "rejected",
+        "in_moderation",
+        "needs_approval",
+      ],
     },
   },
 } as const;
