@@ -1,6 +1,7 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  ActivityIndicator,
   Image,
   Keyboard,
   Linking,
@@ -24,7 +25,7 @@ import {
 } from "@/features/deals/categories";
 import { useDealsInteraction } from "@/features/deals/deals-interaction";
 import { matchesDealSearch } from "@/features/deals/search";
-import { useLiveDeals } from "@/features/deals/services/dealSubmissionService";
+import { useLiveDealsSnapshot } from "@/features/deals/services/dealSubmissionService";
 import { useCategoryFilter } from "@/features/deals/useCategoryFilter";
 import { CATEGORIES, discountPercent, isFresh } from "@/features/deals/types";
 import { DEFAULT_CENTER, type LatLng } from "@/lib/geo";
@@ -34,6 +35,8 @@ import { DealPreviewCard } from "./DealPreviewCard";
 import DealsMap from "./DealsMap";
 import type { CameraTarget, MapMarker, Vote } from "./types";
 import { useUserLocation } from "./useUserLocation";
+import { useViewportDeals, ZOOM_IN_MESSAGE } from "./useViewportDeals";
+import { containsPoint } from "./viewportBounds";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 const USER_ZOOM = 16;
@@ -96,12 +99,23 @@ export function MapScreen() {
   const hasCenteredOnUser = useRef(false);
   const lastHandledFocusKey = useRef<string | null>(null);
 
-  const {
-    deals,
-    isLoading: dealsLoading,
-    error: dealsError,
-    refreshDeals,
-  } = useLiveDeals(location);
+  // Pins come from the visible map area (KAN-61). Deals already in the shared
+  // live store (e.g. published in this session) are added when they fall inside
+  // the loaded area, so a new deal shows up right away.
+  const viewport = useViewportDeals();
+  const liveDeals = useLiveDealsSnapshot();
+  const { isLoading: dealsLoading, error: dealsError, hasMore } = viewport;
+  const deals = useMemo(() => {
+    const byId = new Map(viewport.deals.map((deal) => [deal.id, deal]));
+    if (viewport.area) {
+      for (const deal of liveDeals) {
+        if (!byId.has(deal.id) && containsPoint(viewport.area, deal.location)) {
+          byId.set(deal.id, deal);
+        }
+      }
+    }
+    return Array.from(byId.values());
+  }, [viewport.deals, viewport.area, liveDeals]);
   const visibleDeals = useMemo(
     () =>
       deals.filter(
@@ -168,7 +182,10 @@ export function MapScreen() {
     const focusKey = `${focusedDealId}:${resolvedFocusNonce ?? ""}`;
     if (lastHandledFocusKey.current === focusKey) return;
 
-    const targetDeal = deals.find((item) => item.id === focusedDealId);
+    // The deal may be outside the loaded area; the shared store still knows it.
+    const targetDeal =
+      deals.find((item) => item.id === focusedDealId) ??
+      liveDeals.find((item) => item.id === focusedDealId);
     if (!targetDeal) return;
 
     lastHandledFocusKey.current = focusKey;
@@ -187,6 +204,7 @@ export function MapScreen() {
     focusedDealId,
     resolvedFocusNonce,
     deals,
+    liveDeals,
     category,
     favorites,
     query,
@@ -242,8 +260,8 @@ export function MapScreen() {
     if (fresh) {
       flyTo(fresh, USER_ZOOM);
     }
-    await refreshDeals(fresh ?? location ?? DEFAULT_CENTER);
-  }, [refresh, refreshDeals, location, flyTo]);
+    // The camera move reports new bounds, which loads the deals there.
+  }, [refresh, location, flyTo]);
 
   // One vote per deal: tapping the same button again takes the vote back.
   const handleVote = useCallback(
@@ -270,6 +288,7 @@ export function MapScreen() {
           onMarkerPress={handleMarkerPress}
           onMapPress={handleMapPress}
           onOpenUrl={handleOpenUrl}
+          onBoundsChange={viewport.onBoundsChange}
           dom={{ style: styles.map, scrollEnabled: false }}
         />
 
@@ -296,7 +315,7 @@ export function MapScreen() {
             <View style={styles.notices}>
               {dealsError ? (
                 <Pressable
-                  onPress={() => void refreshDeals(location ?? DEFAULT_CENTER)}
+                  onPress={() => void viewport.refresh()}
                   style={styles.notice}
                   accessibilityRole="button"
                   accessibilityLabel="Spróbuj ponownie pobrać okazje"
@@ -310,6 +329,21 @@ export function MapScreen() {
                   <Text style={styles.noticeText}>
                     {emptyResultsMessage(trimmedQuery, category)}
                   </Text>
+                </View>
+              ) : null}
+              {!dealsError && hasMore ? (
+                <View style={styles.notice} pointerEvents="none">
+                  <Text style={styles.noticeText}>{ZOOM_IN_MESSAGE}</Text>
+                </View>
+              ) : null}
+              {dealsLoading ? (
+                <View
+                  style={[styles.notice, styles.loadingNotice]}
+                  pointerEvents="none"
+                  accessibilityLabel="Wczytywanie okazji"
+                >
+                  <ActivityIndicator size="small" color={colors.primary} />
+                  <Text style={styles.noticeText}>Wczytywanie okazji…</Text>
                 </View>
               ) : null}
               {status === "denied" || status === "unavailable" ? (
@@ -457,6 +491,11 @@ const styles = StyleSheet.create({
   noticeText: {
     fontSize: 13,
     color: colors.text,
+  },
+  loadingNotice: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
   },
   noticeErrorText: {
     fontSize: 13,
