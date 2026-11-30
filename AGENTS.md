@@ -121,6 +121,7 @@ Helpers:
   - Never set CSS `position` on marker elements.
   - OpenFreeMap "liberty" defaults to English labels, so they are overridden with `name:pl`.
 - Ruled out, so don't re-propose them: `react-native-maps` (OSM returns 403 in Expo Go), `expo-maps` (Google only, no Expo Go), native MapLibre RN (needs a dev build), CARTO basemaps (needs a key).
+- **Pins load per visible area (KAN-60/61):** `DealsMap` reports its bounds through `onBoundsChange` after load and every `moveend`. `useViewportDeals` debounces (300 ms), pads the area by 50%, cancels outdated requests and calls the `deals_in_bounds` RPC (300 pins, one extra row means "Przybliż mapę…"). It skips the request while the view stays inside a complete loaded area. Markers are updated by id, so unchanged pins are not redrawn. Deals from the shared live store (e.g. just published) are merged in when they fall inside the loaded area. Test with `node --test apps/mobile/src/features/map/viewportBounds.test.mjs` and `docker exec -i supabase_db_lappkaOkazji psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/deals_in_bounds.sql`.
 - `LogBox.ignoreLogs(["DomWebView.injectJavaScript"])` in the root layout works around an SDK 58 bug. Leave it in.
 
 ## Auth & accounts
