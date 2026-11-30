@@ -13,6 +13,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 
 import { DealsInteractionProvider } from "@/features/deals/deals-interaction";
+import { clearLiveDealsCache } from "@/features/deals/services/dealSubmissionService";
 import { EmptyState } from "@/components/EmptyState";
 import { LoadingState } from "@/components/LoadingState";
 import { authStorageKey, supabase } from "@/lib/supabase";
@@ -94,6 +95,7 @@ function RootNavigator() {
     return clearLocalApplicationData({
       waitForWrites: () => preferencesService.waitForPendingWrites(),
       clearStorage: async () => {
+        clearLiveDealsCache();
         const keys = await AsyncStorage.getAllKeys();
         await AsyncStorage.multiRemove(
           withoutCleanupMarkers(
@@ -400,6 +402,7 @@ function RootNavigator() {
                 name="deals/[id]"
                 options={{ headerShown: false }}
               />
+              <Stack.Screen name="add-deal" options={{ headerShown: false }} />
             </Stack.Protected>
             <Stack.Screen name="auth" options={{ headerShown: false }} />
           </Stack>

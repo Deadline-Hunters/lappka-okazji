@@ -86,10 +86,16 @@ export function DealDetailsScreen() {
   const handleShare = useCallback(async () => {
     if (!deal) return;
 
-    const priceText = deal.price > 0 ? formatPrice(deal.price) : "Gratis";
+    const priceText =
+      deal.price != null
+        ? deal.price > 0
+          ? formatPrice(deal.price)
+          : "Gratis"
+        : deal.badgeText;
+    const priceSuffix = priceText ? ` (${priceText})` : "";
     try {
       await Share.share({
-        message: `${deal.title} (${priceText}) w ${deal.storeName}, ${deal.address} – znalezione w Łappce Okazji!`,
+        message: `${deal.title}${priceSuffix} w ${deal.storeName}, ${deal.address} – znalezione w Łappce Okazji!`,
       });
     } catch {
       // User dismissed or sharing is unavailable on this device.

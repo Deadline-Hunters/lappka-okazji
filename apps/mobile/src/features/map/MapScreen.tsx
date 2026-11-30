@@ -1,6 +1,14 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Keyboard, Linking, StyleSheet, Text, View } from "react-native";
+import {
+  Image,
+  Keyboard,
+  Linking,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 
 import { useRequireAccount } from "@/lib/auth-session";
 import { FilterChips } from "@/components/FilterChips";
@@ -15,8 +23,8 @@ import {
   type CategoryFilter,
 } from "@/features/deals/categories";
 import { useDealsInteraction } from "@/features/deals/deals-interaction";
-import { MOCK_DEALS } from "@/features/deals/mockDeals";
 import { matchesDealSearch } from "@/features/deals/search";
+import { useLiveDeals } from "@/features/deals/services/dealSubmissionService";
 import { useCategoryFilter } from "@/features/deals/useCategoryFilter";
 import { CATEGORIES, discountPercent, isFresh } from "@/features/deals/types";
 import { DEFAULT_CENTER, type LatLng } from "@/lib/geo";
@@ -88,7 +96,12 @@ export function MapScreen() {
   const hasCenteredOnUser = useRef(false);
   const lastHandledFocusKey = useRef<string | null>(null);
 
-  const deals = MOCK_DEALS;
+  const {
+    deals,
+    isLoading: dealsLoading,
+    error: dealsError,
+    refreshDeals,
+  } = useLiveDeals(location);
   const visibleDeals = useMemo(
     () =>
       deals.filter(
@@ -141,7 +154,7 @@ export function MapScreen() {
               ? "Gratis"
               : discount
                 ? `-${discount}%`
-                : undefined,
+                : deal.badgeText,
           fresh: isFresh(deal),
         };
       }),
@@ -229,7 +242,8 @@ export function MapScreen() {
     if (fresh) {
       flyTo(fresh, USER_ZOOM);
     }
-  }, [refresh, location, flyTo]);
+    await refreshDeals(fresh ?? location ?? DEFAULT_CENTER);
+  }, [refresh, refreshDeals, location, flyTo]);
 
   // One vote per deal: tapping the same button again takes the vote back.
   const handleVote = useCallback(
@@ -280,15 +294,26 @@ export function MapScreen() {
 
           <View style={styles.overlayRow}>
             <View style={styles.notices}>
-              {isFiltering && visibleDeals.length === 0 ? (
-                <View style={styles.notice}>
+              {dealsError ? (
+                <Pressable
+                  onPress={() => void refreshDeals(location ?? DEFAULT_CENTER)}
+                  style={styles.notice}
+                  accessibilityRole="button"
+                  accessibilityLabel="Spróbuj ponownie pobrać okazje"
+                >
+                  <Text style={styles.noticeErrorText}>
+                    {dealsError} Dotknij, aby odświeżyć.
+                  </Text>
+                </Pressable>
+              ) : !dealsLoading && isFiltering && visibleDeals.length === 0 ? (
+                <View style={styles.notice} pointerEvents="none">
                   <Text style={styles.noticeText}>
                     {emptyResultsMessage(trimmedQuery, category)}
                   </Text>
                 </View>
               ) : null}
               {status === "denied" || status === "unavailable" ? (
-                <View style={styles.notice}>
+                <View style={styles.notice} pointerEvents="none">
                   <Text style={styles.noticeText}>
                     {status === "denied"
                       ? "Brak zgody na lokalizację - pokazujemy centrum Krakowa."
@@ -298,19 +323,51 @@ export function MapScreen() {
               ) : null}
             </View>
 
-            <IconButton
-              icon="locate"
-              variant="surface"
-              size="lg"
-              color={colors.accent}
-              onPress={handleRecenter}
-              accessibilityLabel="Wycentruj na mojej pozycji"
-            />
+            <View style={styles.controlsCol}>
+              <IconButton
+                icon="locate"
+                variant="surface"
+                size="lg"
+                color={colors.accent}
+                onPress={handleRecenter}
+                accessibilityLabel="Wycentruj na mojej pozycji"
+              />
+              <IconButton
+                icon="add"
+                variant="surface"
+                size="lg"
+                color={colors.primary}
+                onPress={() => {
+                  if (!requireAccount()) return;
+                  router.push("/add-deal");
+                }}
+                accessibilityLabel="Dodaj nową okazję"
+              />
+            </View>
           </View>
         </View>
 
         {selectedDeal ? (
           <View style={styles.preview}>
+            {selectedDeal.imageUrl ? (
+              <Pressable
+                onPress={() =>
+                  router.push({
+                    pathname: "/deals/[id]",
+                    params: { id: selectedDeal.id },
+                  })
+                }
+                style={styles.previewImageCard}
+                accessibilityRole="button"
+                accessibilityLabel={`Zdjęcie okazji: ${selectedDeal.title}`}
+              >
+                <Image
+                  source={{ uri: selectedDeal.imageUrl }}
+                  style={styles.previewImage}
+                  resizeMode="cover"
+                />
+              </Pressable>
+            ) : null}
             <DealPreviewCard
               deal={selectedDeal}
               userLocation={location}
@@ -380,10 +437,13 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     pointerEvents: "box-none",
   },
+  controlsCol: {
+    gap: spacing.sm,
+  },
   notices: {
     flex: 1,
     gap: spacing.sm,
-    pointerEvents: "none",
+    pointerEvents: "box-none",
   },
   notice: {
     alignSelf: "flex-start",
@@ -398,11 +458,29 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: colors.text,
   },
+  noticeErrorText: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: colors.danger,
+  },
   preview: {
     position: "absolute",
     left: spacing.lg,
     right: spacing.lg,
+    gap: spacing.xs,
     // Above the OSM attribution bar - the tile policy forbids covering it.
     bottom: spacing.lg + 20,
+  },
+  previewImageCard: {
+    height: 112,
+    borderRadius: radius.lg,
+    overflow: "hidden",
+    backgroundColor: colors.surfaceMuted,
+    elevation: 4,
+    ...shadow,
+  },
+  previewImage: {
+    width: "100%",
+    height: "100%",
   },
 });

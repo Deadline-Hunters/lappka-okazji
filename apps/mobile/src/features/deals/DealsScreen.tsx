@@ -2,21 +2,23 @@ import { router } from "expo-router";
 import { useMemo, useState } from "react";
 import { FlatList, StyleSheet, View } from "react-native";
 
+import { Button } from "@/components/Button";
 import { EmptyState } from "@/components/EmptyState";
 import { FilterChips } from "@/components/FilterChips";
+import { LoadingState } from "@/components/LoadingState";
 import { SearchBar } from "@/components/SearchBar";
 import { useUserLocation } from "@/features/map/useUserLocation";
+import { Alert } from "@/lib/alert";
+import { useRequireAccount } from "@/lib/auth-session";
 import { DEFAULT_CENTER, distanceInMeters } from "@/lib/geo";
-import { colors, spacing } from "@/theme";
+import { colors, radius, shadows, spacing } from "@/theme";
 
 import { DealCard } from "./components/DealCard";
 import { DealsLocationBanner } from "./components/DealsLocationBanner";
 import { useDealsInteraction } from "./deals-interaction";
-import { MOCK_DEALS } from "./mockDeals";
 import { matchesDealSearch } from "./search";
+import { useLiveDeals } from "./services/dealSubmissionService";
 import { DEAL_SORT_OPTIONS, type Deal, type DealSortOption } from "./types";
-import { useRequireAccount } from "@/lib/auth-session";
-import { Alert } from "@/lib/alert";
 
 export function DealsScreen() {
   const requireAccount = useRequireAccount();
@@ -24,17 +26,14 @@ export function DealsScreen() {
   const [searchQuery, setSearchQuery] = useState("");
   const [sortBy, setSortBy] = useState<DealSortOption>("closest");
   const [refreshing, setRefreshing] = useState(false);
-  const [deals] = useState<Deal[]>(MOCK_DEALS);
+  const { deals, isLoading, error, refreshDeals } = useLiveDeals(location);
   const { bookmarkedIds, toggleBookmark, votes } = useDealsInteraction();
 
   const referenceLocation = location ?? DEFAULT_CENTER;
 
-  // Filtrowanie i sortowanie ofert
   const filteredAndSortedDeals = useMemo(() => {
-    // 1. Filtrowanie po tekście
     const result = deals.filter((deal) => matchesDealSearch(deal, searchQuery));
 
-    // 2. Sortowanie
     return [...result].sort((a, b) => {
       if (sortBy === "closest") {
         const distA = distanceInMeters(referenceLocation, a.location);
@@ -50,7 +49,11 @@ export function DealsScreen() {
 
       if (sortBy === "biggest_discount") {
         const getDiscount = (deal: Deal) => {
-          if (deal.oldPrice && deal.oldPrice > deal.price) {
+          if (
+            deal.price != null &&
+            deal.oldPrice &&
+            deal.oldPrice > deal.price
+          ) {
             return (deal.oldPrice - deal.price) / deal.oldPrice;
           }
           return 0;
@@ -71,8 +74,12 @@ export function DealsScreen() {
 
   const handleRefresh = async () => {
     setRefreshing(true);
-    await refresh();
-    setRefreshing(false);
+    try {
+      const freshLocation = await refresh();
+      await refreshDeals(freshLocation ?? location ?? DEFAULT_CENTER);
+    } finally {
+      setRefreshing(false);
+    }
   };
 
   const handleBookmarkToggle = (dealId: string) => {
@@ -86,9 +93,10 @@ export function DealsScreen() {
     router.push({ pathname: "/deals/[id]", params: { id: deal.id } });
   };
 
+  const trimmedQuery = searchQuery.trim();
+
   return (
     <View style={styles.container}>
-      {/* Wyszukiwarka i sortowanie na stałe u góry (pasek górny renderuje layout zakładek) */}
       <View style={styles.headerContainer}>
         <SearchBar
           value={searchQuery}
@@ -108,7 +116,6 @@ export function DealsScreen() {
         />
       </View>
 
-      {/* Przewijalna lista kafelków */}
       <FlatList
         data={filteredAndSortedDeals}
         keyExtractor={(item) => item.id}
@@ -125,20 +132,46 @@ export function DealsScreen() {
           </View>
         )}
         ListHeaderComponent={
-          <View style={styles.bannerWrapper}>
-            <DealsLocationBanner
-              city=""
-              radiusMeters={500}
-              dealsCount={filteredAndSortedDeals.length}
-            />
-          </View>
+          !isLoading && !error ? (
+            <View style={styles.bannerWrapper}>
+              <DealsLocationBanner
+                city=""
+                radiusMeters={500}
+                dealsCount={filteredAndSortedDeals.length}
+              />
+            </View>
+          ) : undefined
         }
         ListEmptyComponent={
-          <EmptyState
-            icon="search-outline"
-            title="Brak okazji"
-            message={`Nie znaleziono ofert pasujących do „${searchQuery}”. Spróbuj użyć innych słów kluczowych lub zmienić filtry.`}
-          />
+          isLoading ? (
+            <LoadingState message="Wczytywanie okazji z okolicy..." />
+          ) : error ? (
+            <EmptyState
+              card
+              tone="danger"
+              icon="cloud-offline-outline"
+              title="Nie udało się pobrać okazji"
+              message={error}
+              action={{
+                label: "Spróbuj ponownie",
+                onPress: () => void refreshDeals(referenceLocation),
+              }}
+            />
+          ) : trimmedQuery ? (
+            <EmptyState
+              card
+              icon="search-outline"
+              title="Brak okazji"
+              message={`Nie znaleziono ofert pasujących do „${trimmedQuery}”. Spróbuj użyć innych słów kluczowych lub zmienić filtry.`}
+            />
+          ) : (
+            <EmptyState
+              card
+              icon="pricetag-outline"
+              title="Brak aktywnych okazji"
+              message="W Twojej okolicy nie ma jeszcze dodanych okazji. Bądź pierwszy i podziel się promocją!"
+            />
+          )
         }
         contentContainerStyle={styles.listContent}
         refreshing={refreshing}
@@ -147,6 +180,20 @@ export function DealsScreen() {
         keyboardDismissMode="on-drag"
         showsVerticalScrollIndicator={false}
       />
+
+      <View style={styles.fabContainer}>
+        <Button
+          variant="primary"
+          size="md"
+          icon="add"
+          label="Dodaj okazję"
+          onPress={() => {
+            if (!requireAccount()) return;
+            router.push("/add-deal");
+          }}
+          style={styles.fabButton}
+        />
+      </View>
     </View>
   );
 }
@@ -174,5 +221,16 @@ const styles = StyleSheet.create({
   },
   cardWrapper: {
     marginBottom: spacing.xs,
+  },
+  fabContainer: {
+    position: "absolute",
+    right: spacing.md,
+    bottom: spacing.md,
+    zIndex: 10,
+    borderRadius: radius.pill,
+    ...shadows.lg,
+  },
+  fabButton: {
+    borderRadius: radius.pill,
   },
 });
