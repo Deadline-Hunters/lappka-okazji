@@ -8,6 +8,7 @@ import { colors, spacing } from "@/theme";
 
 import { LogoutButton } from "./components/LogoutButton";
 import { MySubmissionsList } from "./components/MySubmissionsList";
+import { PersonalDataCard } from "./components/PersonalDataCard";
 import { UserProfileCard } from "./components/UserProfileCard";
 import { useProfile } from "./hooks/useProfile";
 
@@ -45,6 +46,8 @@ function UserProfile() {
       style={styles.screen}
       contentContainerStyle={styles.contentContainer}
       showsVerticalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="on-drag"
       refreshControl={
         <RefreshControl
           refreshing={isLoading}
@@ -56,6 +59,9 @@ function UserProfile() {
     >
       {/* User profile card with details and statistics */}
       <UserProfileCard user={profile.user} stats={profile.stats} />
+
+      {/* First name, last name and email, starred until the password is entered */}
+      <PersonalDataCard />
 
       <Text style={styles.sectionTitle}>{sectionTitle}</Text>
       <MySubmissionsList

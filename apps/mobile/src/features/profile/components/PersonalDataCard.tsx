@@ -1,0 +1,281 @@
+import { useFocusEffect } from "expo-router";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { AppState, StyleSheet, Text, View } from "react-native";
+
+import { Button } from "@/components/Button";
+import { Card } from "@/components/Card";
+import { TextField } from "@/components/TextField";
+import { colors, spacing } from "@/theme";
+
+import {
+  fetchMaskedPersonalData,
+  revealPersonalData,
+  type PersonalData,
+} from "../services/personalDataService";
+
+// Revealed data hides itself after this time.
+const REVEAL_TIMEOUT_MS = 60_000;
+
+type Mode = "masked" | "password" | "revealed";
+
+const EMPTY_VALUE = "Nie podano";
+
+/**
+ * "Dane osobowe" card: first name, last name and email, starred by default.
+ *
+ * The real values are fetched only after the user re-enters their password,
+ * and are dropped again after a minute, when the screen loses focus or when
+ * the app goes to the background.
+ */
+export function PersonalDataCard() {
+  const [masked, setMasked] = useState<PersonalData | null>(null);
+  const [revealed, setRevealed] = useState<PersonalData | null>(null);
+  const [mode, setMode] = useState<Mode>("masked");
+  const [password, setPassword] = useState("");
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [isChecking, setIsChecking] = useState(false);
+  const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const hide = useCallback(() => {
+    if (hideTimer.current) {
+      clearTimeout(hideTimer.current);
+      hideTimer.current = null;
+    }
+    setRevealed(null);
+    setPassword("");
+    setPasswordError(null);
+    setMode("masked");
+  }, []);
+
+  const loadMasked = useCallback(async () => {
+    try {
+      setLoadError(null);
+      setMasked(await fetchMaskedPersonalData());
+    } catch (error) {
+      setLoadError(
+        error instanceof Error
+          ? error.message
+          : "Nie udało się pobrać danych osobowych.",
+      );
+    }
+  }, []);
+
+  useEffect(() => {
+    loadMasked();
+  }, [loadMasked]);
+
+  // Hide the real values when the user leaves the screen...
+  useFocusEffect(useCallback(() => hide, [hide]));
+
+  // ...or the app goes to the background (also covers the app switcher preview).
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state !== "active") {
+        hide();
+      }
+    });
+    return () => subscription.remove();
+  }, [hide]);
+
+  useEffect(() => hide, [hide]);
+
+  const submitPassword = async () => {
+    if (!password || isChecking) {
+      if (!password) {
+        setPasswordError("Wpisz hasło.");
+      }
+      return;
+    }
+
+    setIsChecking(true);
+    setPasswordError(null);
+    try {
+      const result = await revealPersonalData(password);
+      if (result.status === "ok") {
+        setRevealed(result.data);
+        setMode("revealed");
+        hideTimer.current = setTimeout(hide, REVEAL_TIMEOUT_MS);
+      } else if (result.status === "invalid_password") {
+        setPasswordError("Nieprawidłowe hasło.");
+      } else {
+        setPasswordError(
+          "Zbyt wiele nieudanych prób. Spróbuj ponownie za 15 minut.",
+        );
+      }
+    } catch (error) {
+      setPasswordError(
+        error instanceof Error
+          ? error.message
+          : "Nie udało się sprawdzić hasła. Spróbuj ponownie.",
+      );
+    } finally {
+      // The password is never kept after a check, whatever the result.
+      setPassword("");
+      setIsChecking(false);
+    }
+  };
+
+  const shown = mode === "revealed" ? revealed : masked;
+
+  return (
+    <Card style={styles.card}>
+      <View style={styles.header}>
+        <Text style={styles.title}>Dane osobowe</Text>
+        {mode === "revealed" ? (
+          <Button
+            label="Ukryj"
+            size="sm"
+            variant="tonal"
+            icon="eye-off-outline"
+            onPress={hide}
+          />
+        ) : mode === "masked" && masked ? (
+          <Button
+            label="Pokaż"
+            size="sm"
+            variant="tonal"
+            icon="eye-outline"
+            onPress={() => setMode("password")}
+          />
+        ) : null}
+      </View>
+
+      {loadError ? (
+        <View style={styles.errorRow}>
+          <Text style={styles.errorText}>{loadError}</Text>
+          <Button
+            label="Spróbuj ponownie"
+            size="sm"
+            variant="secondary"
+            onPress={loadMasked}
+          />
+        </View>
+      ) : (
+        <View style={styles.rows}>
+          <DataRow label="Imię" value={shown?.firstName} />
+          <DataRow label="Nazwisko" value={shown?.lastName} />
+          <DataRow label="E-mail" value={shown?.email} />
+        </View>
+      )}
+
+      {mode === "password" && (
+        <View style={styles.passwordForm}>
+          <TextField
+            label="Hasło"
+            hint="aby zobaczyć dane"
+            icon="lock-closed-outline"
+            secureTextEntry
+            autoComplete="current-password"
+            textContentType="password"
+            autoFocus
+            value={password}
+            onChangeText={(text) => {
+              setPassword(text);
+              setPasswordError(null);
+            }}
+            onSubmitEditing={submitPassword}
+            returnKeyType="done"
+            error={passwordError}
+            accessibilityLabel="Hasło do konta"
+          />
+          <View style={styles.formButtons}>
+            <Button
+              label="Anuluj"
+              variant="secondary"
+              size="sm"
+              onPress={hide}
+            />
+            <Button
+              label="Pokaż dane"
+              size="sm"
+              loading={isChecking}
+              onPress={submitPassword}
+            />
+          </View>
+        </View>
+      )}
+
+      {mode === "revealed" && (
+        <Text style={styles.note}>
+          Dane ukryją się automatycznie za minutę.
+        </Text>
+      )}
+    </Card>
+  );
+}
+
+function DataRow({ label, value }: { label: string; value?: string | null }) {
+  return (
+    <View style={styles.row}>
+      <Text style={styles.rowLabel}>{label}</Text>
+      <Text
+        style={[styles.rowValue, !value && styles.rowValueEmpty]}
+        numberOfLines={1}
+        selectable={false}
+      >
+        {value ?? EMPTY_VALUE}
+      </Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  card: {
+    padding: spacing.lg,
+    gap: spacing.md,
+  },
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    minHeight: 44,
+  },
+  title: {
+    fontSize: 16,
+    fontWeight: "700",
+    color: colors.text,
+  },
+  rows: {
+    gap: spacing.sm,
+  },
+  row: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    gap: spacing.md,
+  },
+  rowLabel: {
+    fontSize: 14,
+    color: colors.textMuted,
+  },
+  rowValue: {
+    flexShrink: 1,
+    fontSize: 14,
+    fontWeight: "600",
+    color: colors.text,
+  },
+  rowValueEmpty: {
+    fontWeight: "400",
+    color: colors.textMuted,
+  },
+  passwordForm: {
+    gap: spacing.sm,
+  },
+  formButtons: {
+    flexDirection: "row",
+    justifyContent: "flex-end",
+    gap: spacing.sm,
+  },
+  errorRow: {
+    gap: spacing.sm,
+    alignItems: "flex-start",
+  },
+  errorText: {
+    fontSize: 14,
+    color: colors.danger,
+  },
+  note: {
+    fontSize: 12,
+    color: colors.textMuted,
+  },
+});
