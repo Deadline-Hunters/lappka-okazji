@@ -116,7 +116,7 @@ function mapDealsNearRow(row: DealsNearRow): Deal {
       longitude: row.longitude,
     },
     // `null` in DB means no price was specified; PriceTag checks `price != null` and shows `0` as "Gratis".
-    price: (row.price ?? undefined) as unknown as number,
+    price: row.price ?? undefined,
     oldPrice: row.old_price ?? undefined,
     badgeText: row.discount_label ?? undefined,
     couponCode: row.coupon_code ?? undefined,
@@ -419,7 +419,7 @@ export async function submitDeal(
       address: formData.storeAddress.trim(),
       category: formData.category!,
       location: dealCoordinates,
-      price: price as unknown as number,
+      price,
       badgeText: discountLabel,
       imageUrl: publicImageUrl,
       validUntil: validUntilDate
