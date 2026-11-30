@@ -24,8 +24,7 @@ export type Deal = {
   address: string;
   category: DealCategory;
   location: LatLng;
-  /** `undefined` = price not specified, `0` = Gratis. */
-  price?: number;
+  price: number;
   oldPrice?: number;
   validUntil: string;
   createdAt: string;

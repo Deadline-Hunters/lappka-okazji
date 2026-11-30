@@ -16,7 +16,6 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import { Card } from "@/components/Card";
 import { EmptyState } from "@/components/EmptyState";
-import { LoadingState } from "@/components/LoadingState";
 import { IconButton } from "@/components/IconButton";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { Toast } from "@/components/Toast";
@@ -30,7 +29,7 @@ import { DealHeroCard } from "./components/DealHeroCard";
 import { DealLocationCard } from "./components/DealLocationCard";
 import { DealTrustCard } from "./components/DealTrustCard";
 import { useDealsInteraction } from "./deals-interaction";
-import { useLiveDeals } from "./services/dealSubmissionService";
+import { MOCK_DEALS } from "./mockDeals";
 import type { DealVote } from "./types";
 
 type ToastState = {
@@ -42,12 +41,12 @@ export function DealDetailsScreen() {
   const { id } = useLocalSearchParams<{ id?: string | string[] }>();
   const dealId = Array.isArray(id) ? id[0] : id;
 
-  const { location: userLocation } = useUserLocation();
-  const { deals, isLoading } = useLiveDeals(userLocation);
   const deal = useMemo(
-    () => deals.find((item) => item.id === dealId) ?? null,
-    [deals, dealId],
+    () => MOCK_DEALS.find((item) => item.id === dealId) ?? null,
+    [dealId],
   );
+
+  const { location: userLocation } = useUserLocation();
   const requireAccount = useRequireAccount();
   const {
     votes,
@@ -87,16 +86,10 @@ export function DealDetailsScreen() {
   const handleShare = useCallback(async () => {
     if (!deal) return;
 
-    const priceText =
-      deal.price == null
-        ? null
-        : deal.price > 0
-          ? formatPrice(deal.price)
-          : "Gratis";
-    const offerText = priceText ?? deal.badgeText;
+    const priceText = deal.price > 0 ? formatPrice(deal.price) : "Gratis";
     try {
       await Share.share({
-        message: `${deal.title}${offerText ? ` (${offerText})` : ""} w ${deal.storeName}, ${deal.address} – znalezione w Łappce Okazji!`,
+        message: `${deal.title} (${priceText}) w ${deal.storeName}, ${deal.address} – znalezione w Łappce Okazji!`,
       });
     } catch {
       // User dismissed or sharing is unavailable on this device.
@@ -166,19 +159,6 @@ export function DealDetailsScreen() {
       [{ text: "OK" }],
     );
   }, []);
-
-  if (!deal && isLoading) {
-    return (
-      <SafeAreaView style={styles.safeArea} edges={["top", "bottom"]}>
-        <ScreenHeader
-          title="Szczegóły okazji"
-          onBack={handleBack}
-          style={styles.header}
-        />
-        <LoadingState message="Wczytywanie okazji..." fill />
-      </SafeAreaView>
-    );
-  }
 
   if (!deal) {
     return (
