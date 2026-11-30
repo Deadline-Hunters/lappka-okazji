@@ -1,19 +1,13 @@
-import { useState } from "react";
 import { Image, StyleSheet, Text, View } from "react-native";
 
 import { Badge } from "@/components/Badge";
 import { Button } from "@/components/Button";
 import { Card } from "@/components/Card";
 import { Chip } from "@/components/FilterChips";
-import {
-  SegmentedControl,
-  type SegmentOption,
-} from "@/components/SegmentedControl";
 import { TextField } from "@/components/TextField";
 import { formatPrice } from "@/lib/format";
 import { colors, radius, spacing } from "@/theme";
 
-import { DEFAULT_PIN_LOCATION_NAME } from "./Step2Location";
 import { CATEGORIES } from "../types";
 import {
   getCalculatedExpirationDate,
@@ -30,13 +24,14 @@ type Props = {
   onSubmit: () => void;
 };
 
-const EXPIRATION_OPTIONS: readonly SegmentOption<ExpirationType>[] = [
+const EXPIRATION_OPTIONS: readonly { id: ExpirationType; label: string }[] = [
   { id: "today", label: "Dzisiaj" },
   { id: "tomorrow", label: "Jutro" },
-  { id: "custom", label: "Własna data" },
+  { id: "custom", label: "Liczba dni" },
+  { id: "none", label: "Nie dotyczy" },
 ];
 
-const CUSTOM_DURATION_DAYS = [2, 3, 5, 7, 14] as const;
+const PRESET_DURATION_DAYS = [2, 3, 5, 7, 14, 30] as const;
 
 function formatDate(date: Date): string {
   const day = String(date.getDate()).padStart(2, "0");
@@ -54,30 +49,14 @@ export function Step3Publish({
   onChange,
   onSubmit,
 }: Props) {
-  const [daysAhead, setDaysAhead] = useState(3);
-
-  const handleExpirationTypeChange = (type: ExpirationType) => {
-    if (type === "custom") {
-      const d = new Date();
-      d.setDate(d.getDate() + daysAhead);
-      d.setHours(23, 59, 59, 999);
-      onChange({ expirationType: type, customDate: d });
-    } else {
-      onChange({ expirationType: type, customDate: null });
-    }
-  };
-
-  const handleDaysAheadChange = (days: number) => {
-    setDaysAhead(days);
-    const d = new Date();
-    d.setDate(d.getDate() + days);
-    d.setHours(23, 59, 59, 999);
-    onChange({ expirationType: "custom", customDate: d });
+  const handleCustomDaysText = (raw: string) => {
+    const digits = raw.replace(/[^0-9]/g, "").slice(0, 3);
+    onChange({ expirationType: "custom", customDays: digits });
   };
 
   const calculatedExpiration = getCalculatedExpirationDate(
     data.expirationType,
-    data.customDate,
+    data.customDays,
   );
 
   const selectedCategory = data.category ? CATEGORIES[data.category] : null;
@@ -85,40 +64,71 @@ export function Step3Publish({
   const hasDiscount =
     data.offerMode === "discount" && data.discountPercentage != null;
 
+  const validityDisplay =
+    data.expirationType === "none" || !calculatedExpiration
+      ? "Nie dotyczy (do odwołania)"
+      : formatDate(calculatedExpiration);
+
   return (
     <View style={styles.container}>
       {/* 1. Expiration date */}
       <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Termin ważności okazji *</Text>
+        <Text style={styles.sectionTitle}>Czas trwania promocji *</Text>
         <Text style={styles.sectionSubtitle}>
-          Określ, do kiedy oferta jest aktualna dla innych użytkowników:
+          Określ, jak długo oferta będzie ważna (lub wybierz „Nie dotyczy” dla
+          stałej promocji):
         </Text>
 
-        <SegmentedControl
-          options={EXPIRATION_OPTIONS}
-          value={data.expirationType}
-          onChange={handleExpirationTypeChange}
-        />
+        <View style={styles.expirationChipsRow} accessibilityRole="radiogroup">
+          {EXPIRATION_OPTIONS.map((option) => (
+            <Chip
+              key={option.id}
+              label={option.label}
+              selected={data.expirationType === option.id}
+              onPress={() => onChange({ expirationType: option.id })}
+            />
+          ))}
+        </View>
 
         {data.expirationType === "custom" ? (
           <View style={styles.customDateContainer}>
-            <Text style={styles.customDateLabel}>Wybierz czas trwania:</Text>
+            <Text style={styles.customDateLabel}>
+              Wybierz szybki przedział lub wpisz własną liczbę dni:
+            </Text>
             <View style={styles.daysPillsRow} accessibilityRole="radiogroup">
-              {CUSTOM_DURATION_DAYS.map((days) => (
+              {PRESET_DURATION_DAYS.map((days) => (
                 <Chip
                   key={days}
                   label={`${days} dni`}
-                  selected={daysAhead === days}
-                  onPress={() => handleDaysAheadChange(days)}
+                  selected={data.customDays === String(days)}
+                  onPress={() =>
+                    onChange({
+                      expirationType: "custom",
+                      customDays: String(days),
+                    })
+                  }
                 />
               ))}
             </View>
+
+            <TextField
+              label="Własna długość promocji (w dniach)"
+              placeholder="np. 10"
+              keyboardType="number-pad"
+              maxLength={3}
+              value={data.customDays}
+              onChangeText={handleCustomDaysText}
+              clearable
+            />
           </View>
         ) : null}
 
         <View style={styles.datePreviewRow}>
-          <Text style={styles.datePreviewLabel}>Ważna do:</Text>
-          <Badge tone="accent" label={formatDate(calculatedExpiration)} />
+          <Text style={styles.datePreviewLabel}>Ważność:</Text>
+          <Badge
+            tone={data.expirationType === "none" ? "muted" : "accent"}
+            label={validityDisplay}
+          />
         </View>
 
         {errors.validUntil ? (
@@ -214,7 +224,7 @@ export function Step3Publish({
             <Text style={styles.summaryLabel}>Lokalizacja:</Text>
             <View style={styles.summaryLocationBlock}>
               <Text style={styles.summaryValueBold}>
-                {data.storeName || DEFAULT_PIN_LOCATION_NAME}
+                {data.storeName.trim() || "-"}
               </Text>
               {data.storeAddress ? (
                 <Text style={styles.summaryValueMuted}>
@@ -226,9 +236,7 @@ export function Step3Publish({
 
           <View style={styles.summaryRow}>
             <Text style={styles.summaryLabel}>Ważność:</Text>
-            <Text style={styles.summaryValue}>
-              {formatDate(calculatedExpiration)}
-            </Text>
+            <Text style={styles.summaryValue}>{validityDisplay}</Text>
           </View>
 
           {data.description.trim() ? (
@@ -280,11 +288,16 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
     marginBottom: spacing.xs,
   },
+  expirationChipsRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: spacing.sm,
+  },
   customDateContainer: {
-    padding: spacing.sm,
+    padding: spacing.md,
     backgroundColor: colors.surfaceContainerLow,
     borderRadius: radius.md,
-    gap: spacing.xs,
+    gap: spacing.sm,
     marginTop: spacing.xs,
   },
   customDateLabel: {
@@ -300,6 +313,7 @@ const styles = StyleSheet.create({
   datePreviewRow: {
     flexDirection: "row",
     alignItems: "center",
+    flexWrap: "wrap",
     gap: spacing.sm,
     marginTop: spacing.xs,
   },

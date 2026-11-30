@@ -34,8 +34,6 @@ type Props = {
   onChange: (updates: Partial<DealFormData>) => void;
 };
 
-export const DEFAULT_PIN_LOCATION_NAME = "Wybrana lokalizacja na mapie";
-
 export function Step2Location({ data, errors, onChange }: Props) {
   const {
     location: userLocation,
@@ -81,13 +79,7 @@ export function Step2Location({ data, errors, onChange }: Props) {
   useEffect(() => {
     if (!data.location) {
       const initialPoint = userLocation ?? DEFAULT_CENTER;
-      onChange({
-        location: initialPoint,
-        storeName:
-          data.storeName.trim() !== ""
-            ? data.storeName
-            : DEFAULT_PIN_LOCATION_NAME,
-      });
+      onChange({ location: initialPoint });
       void loadStores(initialPoint);
     } else {
       void loadStores(data.location);
@@ -95,19 +87,14 @@ export function Step2Location({ data, errors, onChange }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Manual map tap or draggable pin move: unlocks inputs and resets any previously selected store
+  // Manual map tap or draggable pin move: unlocks inputs and clears any previously selected store
   const handleLocationChange = async (newPoint: LatLng) => {
     const wasStoreSelected = data.selectedStoreId !== null;
-    const trimmedName = data.storeName.trim();
 
     onChange({
       location: newPoint,
       selectedStoreId: null,
-      storeName: wasStoreSelected
-        ? DEFAULT_PIN_LOCATION_NAME
-        : trimmedName !== ""
-          ? data.storeName
-          : DEFAULT_PIN_LOCATION_NAME,
+      storeName: wasStoreSelected ? "" : data.storeName,
       storeAddress: wasStoreSelected ? "" : data.storeAddress,
     });
     moveCameraTo(newPoint);
@@ -133,11 +120,12 @@ export function Step2Location({ data, errors, onChange }: Props) {
     const pos = (await refreshGps()) ?? userLocation;
     if (!pos) return;
 
+    const wasStoreSelected = data.selectedStoreId !== null;
     onChange({
       location: pos,
       selectedStoreId: null,
-      storeName: DEFAULT_PIN_LOCATION_NAME,
-      storeAddress: "",
+      storeName: wasStoreSelected ? "" : data.storeName,
+      storeAddress: wasStoreSelected ? "" : data.storeAddress,
     });
     moveCameraTo(pos);
     void loadStores(pos);
@@ -228,7 +216,7 @@ export function Step2Location({ data, errors, onChange }: Props) {
       {/* 3. Selected location details */}
       <Card elevation="sm" bordered style={styles.selectedLocationCard}>
         <View style={styles.selectedHeaderRow}>
-          <Text style={styles.selectedLabel}>Wybrana lokalizacja:</Text>
+          <Text style={styles.selectedLabel}>Szczegóły miejsca:</Text>
           {isStoreLocked ? (
             <Badge tone="primary" label="Wybrany sklep" />
           ) : (
@@ -243,9 +231,9 @@ export function Step2Location({ data, errors, onChange }: Props) {
 
         <View style={isStoreLocked ? styles.lockedInputs : undefined}>
           <TextField
-            label="Nazwa sklepu / miejsca *"
-            hint={isStoreLocked ? "zablokowane (sklep z mapy)" : undefined}
-            placeholder="np. Biedronka, Żabka, Piekarnia..."
+            label="Nazwa sklepu / lokalu *"
+            hint={isStoreLocked ? "zablokowane (sklep z mapy)" : "wymagane"}
+            placeholder="np. Biedronka, Żabka, Pizzeria..."
             value={data.storeName}
             editable={!isStoreLocked}
             clearable={!isStoreLocked}
@@ -272,7 +260,7 @@ export function Step2Location({ data, errors, onChange }: Props) {
         {isStoreLocked ? (
           <Text style={styles.lockedHint}>
             Kliknij w inne miejsce na mapie lub przesuń pinezkę, aby odblokować
-            edycję nazwy i adresu.
+            i wpisać własną nazwę lokalu.
           </Text>
         ) : null}
       </Card>
@@ -281,8 +269,7 @@ export function Step2Location({ data, errors, onChange }: Props) {
       <View style={styles.storesSection}>
         <Text style={styles.sectionTitle}>Pobliskie sklepy i punkty:</Text>
         <Text style={styles.sectionSubtitle}>
-          Wybierz sklep z listy, aby automatycznie przypisać okazję do tego
-          miejsca:
+          Wybierz sklep z listy, aby automatycznie uzupełnić nazwę i adres:
         </Text>
 
         {isLoadingStores ? (
@@ -307,7 +294,7 @@ export function Step2Location({ data, errors, onChange }: Props) {
           <EmptyState
             card
             title="Brak zapisanych sklepów"
-            message="W promieniu 5 km nie ma zarejestrowanych sklepów. Możesz wpisać własną nazwę powyżej."
+            message="W promieniu 5 km nie ma zarejestrowanych sklepów. Wpisz nazwę sklepu lub lokalu powyżej."
           />
         ) : (
           <View style={styles.storesList}>

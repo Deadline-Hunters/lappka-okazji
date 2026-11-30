@@ -1,6 +1,14 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Keyboard, Linking, StyleSheet, Text, View } from "react-native";
+import {
+  Image,
+  Keyboard,
+  Linking,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 
 import { useRequireAccount } from "@/lib/auth-session";
 import { FilterChips } from "@/components/FilterChips";
@@ -88,7 +96,12 @@ export function MapScreen() {
   const hasCenteredOnUser = useRef(false);
   const lastHandledFocusKey = useRef<string | null>(null);
 
-  const { deals, refreshDeals } = useLiveDeals(location);
+  const {
+    deals,
+    isLoading: dealsLoading,
+    error: dealsError,
+    refreshDeals,
+  } = useLiveDeals(location);
   const visibleDeals = useMemo(
     () =>
       deals.filter(
@@ -281,15 +294,26 @@ export function MapScreen() {
 
           <View style={styles.overlayRow}>
             <View style={styles.notices}>
-              {isFiltering && visibleDeals.length === 0 ? (
-                <View style={styles.notice}>
+              {dealsError ? (
+                <Pressable
+                  onPress={() => void refreshDeals(location ?? DEFAULT_CENTER)}
+                  style={styles.notice}
+                  accessibilityRole="button"
+                  accessibilityLabel="Spróbuj ponownie pobrać okazje"
+                >
+                  <Text style={styles.noticeErrorText}>
+                    {dealsError} Dotknij, aby odświeżyć.
+                  </Text>
+                </Pressable>
+              ) : !dealsLoading && isFiltering && visibleDeals.length === 0 ? (
+                <View style={styles.notice} pointerEvents="none">
                   <Text style={styles.noticeText}>
                     {emptyResultsMessage(trimmedQuery, category)}
                   </Text>
                 </View>
               ) : null}
               {status === "denied" || status === "unavailable" ? (
-                <View style={styles.notice}>
+                <View style={styles.notice} pointerEvents="none">
                   <Text style={styles.noticeText}>
                     {status === "denied"
                       ? "Brak zgody na lokalizację - pokazujemy centrum Krakowa."
@@ -325,6 +349,25 @@ export function MapScreen() {
 
         {selectedDeal ? (
           <View style={styles.preview}>
+            {selectedDeal.imageUrl ? (
+              <Pressable
+                onPress={() =>
+                  router.push({
+                    pathname: "/deals/[id]",
+                    params: { id: selectedDeal.id },
+                  })
+                }
+                style={styles.previewImageCard}
+                accessibilityRole="button"
+                accessibilityLabel={`Zdjęcie okazji: ${selectedDeal.title}`}
+              >
+                <Image
+                  source={{ uri: selectedDeal.imageUrl }}
+                  style={styles.previewImage}
+                  resizeMode="cover"
+                />
+              </Pressable>
+            ) : null}
             <DealPreviewCard
               deal={selectedDeal}
               userLocation={location}
@@ -400,7 +443,7 @@ const styles = StyleSheet.create({
   notices: {
     flex: 1,
     gap: spacing.sm,
-    pointerEvents: "none",
+    pointerEvents: "box-none",
   },
   notice: {
     alignSelf: "flex-start",
@@ -415,11 +458,29 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: colors.text,
   },
+  noticeErrorText: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: colors.danger,
+  },
   preview: {
     position: "absolute",
     left: spacing.lg,
     right: spacing.lg,
+    gap: spacing.xs,
     // Above the OSM attribution bar - the tile policy forbids covering it.
     bottom: spacing.lg + 20,
+  },
+  previewImageCard: {
+    height: 112,
+    borderRadius: radius.lg,
+    overflow: "hidden",
+    backgroundColor: colors.surfaceMuted,
+    elevation: 4,
+    ...shadow,
+  },
+  previewImage: {
+    width: "100%",
+    height: "100%",
   },
 });

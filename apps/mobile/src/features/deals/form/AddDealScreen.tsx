@@ -88,6 +88,9 @@ export function AddDealScreen() {
     formData.price != null ||
     formData.discountPercentage != null ||
     formData.selectedStoreId !== null ||
+    formData.storeName.trim() !== "" ||
+    formData.storeAddress.trim() !== "" ||
+    formData.expirationType !== "today" ||
     formData.description.trim() !== "";
 
   const handleBack = useCallback(() => {

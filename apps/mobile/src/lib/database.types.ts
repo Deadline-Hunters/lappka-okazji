@@ -254,7 +254,7 @@ export type Database = {
           price: number | null;
           title: string;
           updated_at: string;
-          valid_until: string;
+          valid_until: string | null;
         };
         ComputedFields: never;
         Insert: {
@@ -274,7 +274,7 @@ export type Database = {
           price?: number | null;
           title: string;
           updated_at?: string;
-          valid_until: string;
+          valid_until?: string | null;
         };
         Update: {
           category_id?: string;
@@ -293,7 +293,7 @@ export type Database = {
           price?: number | null;
           title?: string;
           updated_at?: string;
-          valid_until?: string;
+          valid_until?: string | null;
         };
         Relationships: [
           {
@@ -479,7 +479,7 @@ export type Database = {
           p_old_price?: number;
           p_price?: number;
           p_title: string;
-          p_valid_until: string;
+          p_valid_until?: string;
         };
         Returns: string;
       };

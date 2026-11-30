@@ -3,7 +3,7 @@ import type { LatLng } from "@/lib/geo";
 import type { DealCategory } from "../types";
 import { hasProfanity, PROFANITY_ERROR_MESSAGE } from "./profanity";
 
-export type ExpirationType = "today" | "tomorrow" | "custom";
+export type ExpirationType = "today" | "tomorrow" | "custom" | "none";
 export type OfferValueMode = "price" | "discount";
 
 export type DealFormData = {
@@ -23,7 +23,7 @@ export type DealFormData = {
 
   // Step 3: Validity & hint
   expirationType: ExpirationType;
-  customDate: Date | null;
+  customDays: string;
   description: string;
 };
 
@@ -53,14 +53,26 @@ export const INITIAL_FORM_DATA: DealFormData = {
   storeAddress: "",
 
   expirationType: "today",
-  customDate: null,
+  customDays: "3",
   description: "",
 };
 
+export function parseCustomDays(rawDays: string | undefined): number | null {
+  const trimmed = (rawDays ?? "").trim();
+  if (!/^\d+$/.test(trimmed)) return null;
+  const parsed = Number.parseInt(trimmed, 10);
+  if (!Number.isInteger(parsed) || parsed < 1 || parsed > 365) return null;
+  return parsed;
+}
+
 export function getCalculatedExpirationDate(
   type: ExpirationType,
-  customDate: Date | null,
-): Date {
+  customDays: string,
+): Date | null {
+  if (type === "none") {
+    return null;
+  }
+
   const date = new Date();
 
   if (type === "today") {
@@ -74,11 +86,8 @@ export function getCalculatedExpirationDate(
     return date;
   }
 
-  if (customDate) {
-    return customDate instanceof Date ? customDate : new Date(customDate);
-  }
-
-  date.setDate(date.getDate() + 3);
+  const days = parseCustomDays(customDays) ?? 3;
+  date.setDate(date.getDate() + days);
   date.setHours(23, 59, 59, 999);
   return date;
 }
@@ -147,7 +156,9 @@ export function validateStep2(data: Partial<DealFormData>): {
 
   const trimmedStore = (data.storeName ?? "").trim();
   if (!trimmedStore) {
-    errors.storeName = "Wybierz sklep z listy lub wpisz nazwę miejsca";
+    errors.storeName = "Wpisz nazwę sklepu / lokalu lub wybierz punkt z listy";
+  } else if (trimmedStore.length < 2) {
+    errors.storeName = "Nazwa sklepu lub lokalu musi mieć co najmniej 2 znaki";
   } else if (trimmedStore.length > 120) {
     errors.storeName = "Nazwa miejsca może mieć maksymalnie 120 znaków";
   } else if (!data.selectedStoreId && hasProfanity(trimmedStore)) {
@@ -174,14 +185,21 @@ export function validateStep3(data: Partial<DealFormData>): {
   errors: DealFormErrors;
 } {
   const errors: DealFormErrors = {};
+  const expType = data.expirationType ?? "today";
 
-  const expDate = getCalculatedExpirationDate(
-    data.expirationType ?? "today",
-    data.customDate ?? null,
-  );
-
-  if (expDate.getTime() <= Date.now()) {
-    errors.validUntil = "Termin ważności nie może być w przeszłości";
+  if (expType === "custom") {
+    const parsedDays = parseCustomDays(data.customDays);
+    if (parsedDays === null) {
+      errors.validUntil = "Podaj poprawną liczbę dni (od 1 do 365)";
+    }
+  } else if (expType !== "none") {
+    const expDate = getCalculatedExpirationDate(
+      expType,
+      data.customDays ?? "3",
+    );
+    if (expDate && expDate.getTime() <= Date.now()) {
+      errors.validUntil = "Termin ważności nie może być w przeszłości";
+    }
   }
 
   const trimmedDesc = (data.description ?? "").trim();

@@ -1,12 +1,10 @@
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 
 import type { Database } from "@/lib/database.types";
-import { DEFAULT_CENTER, type LatLng } from "@/lib/geo";
+import { DEFAULT_CENTER, distanceInMeters, type LatLng } from "@/lib/geo";
 import { supabase } from "@/lib/supabase";
 
-import { MOCK_DEALS } from "../mockDeals";
 import { CATEGORIES, type Deal, type DealCategory } from "../types";
-import { DEFAULT_PIN_LOCATION_NAME } from "../form/Step2Location";
 import {
   getCalculatedExpirationDate,
   type DealFormData,
@@ -16,6 +14,17 @@ import { PROFANITY_ERROR_MESSAGE } from "../validation/profanity";
 const MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
 const DEALS_FETCH_RADIUS_METERS = 20_000;
 const DEALS_FETCH_LIMIT = 500;
+const MIN_REFETCH_DISTANCE_METERS = 300;
+// DealPreviewCard expects a valid ISO string for `validUntil`; DB stores real `null` for "Nie dotyczy".
+const NO_EXPIRATION_FALLBACK_ISO = new Date(
+  2099,
+  11,
+  31,
+  23,
+  59,
+  59,
+  999,
+).toISOString();
 
 type DealsNearRow =
   Database["public"]["Functions"]["deals_near"]["Returns"][number];
@@ -25,11 +34,23 @@ export type SubmitDealResult = {
   imageUrl?: string;
 };
 
-// Shared live store for deals loaded from Supabase + optimistic newly published deals
-let currentDealsSnapshot: Deal[] = MOCK_DEALS;
+type LiveDealsState = {
+  deals: Deal[];
+  isLoading: boolean;
+  error: string | null;
+};
+
+let liveState: LiveDealsState = {
+  deals: [],
+  isLoading: true,
+  error: null,
+};
 let hasLoadedFromDb = false;
+let lastFetchedCenter: LatLng | null = null;
+let inFlightFetch: Promise<Deal[]> | null = null;
+let inFlightTarget: LatLng | null = null;
+let storeEpoch = 0;
 const sessionSubmittedDeals = new Map<string, Deal>();
-const reportedDealIds = new Set<string>();
 const dealsListeners = new Set<() => void>();
 
 function notifyDealsListeners() {
@@ -45,8 +66,26 @@ function subscribeDeals(listener: () => void) {
   };
 }
 
-function getDealsSnapshot(): Deal[] {
-  return currentDealsSnapshot;
+function getLiveDealsState(): LiveDealsState {
+  return liveState;
+}
+
+/**
+ * Clears all in-memory deal caches on logout or session reset (KAN-48).
+ */
+export function clearLiveDealsCache(): void {
+  storeEpoch += 1;
+  hasLoadedFromDb = false;
+  lastFetchedCenter = null;
+  inFlightFetch = null;
+  inFlightTarget = null;
+  sessionSubmittedDeals.clear();
+  liveState = {
+    deals: [],
+    isLoading: true,
+    error: null,
+  };
+  notifyDealsListeners();
 }
 
 function toDealCategory(categoryId: string): DealCategory {
@@ -82,7 +121,7 @@ function mapDealsNearRow(row: DealsNearRow): Deal {
     badgeText: row.discount_label ?? undefined,
     couponCode: row.coupon_code ?? undefined,
     imageUrl: resolveDealImageUrl(row.image_url),
-    validUntil: row.valid_until,
+    validUntil: row.valid_until || NO_EXPIRATION_FALLBACK_ISO,
     createdAt: row.created_at,
     confirmations: row.confirmations,
     denials: row.denials,
@@ -93,60 +132,106 @@ function mergeDealsWithSession(baseDeals: readonly Deal[]): Deal[] {
   const byId = new Map<string, Deal>();
 
   for (const [id, submitted] of sessionSubmittedDeals) {
-    if (!reportedDealIds.has(id)) {
-      byId.set(id, submitted);
-    }
+    byId.set(id, submitted);
   }
 
   for (const deal of baseDeals) {
     sessionSubmittedDeals.delete(deal.id);
-    if (!reportedDealIds.has(deal.id)) {
-      byId.set(deal.id, deal);
-    }
+    byId.set(deal.id, deal);
   }
 
   return Array.from(byId.values());
 }
 
 /**
- * Fetches approved, active deals near `center` from Supabase (`deals_near` RPC)
- * and updates all subscribed screens (`MapScreen`, `DealsScreen`).
+ * Fetches approved deals near `center` from Supabase (`deals_near` RPC).
+ * Shares a single in-flight request across concurrent callers and skips redundant GPS jitter refetches.
  */
 export async function fetchApprovedDeals(
   center: LatLng = DEFAULT_CENTER,
+  options?: { force?: boolean },
 ): Promise<Deal[]> {
-  const { data, error } = await supabase.rpc("deals_near", {
-    p_latitude: center.latitude,
-    p_longitude: center.longitude,
-    p_radius_m: DEALS_FETCH_RADIUS_METERS,
-    p_include_expired: false,
-    p_limit: DEALS_FETCH_LIMIT,
-  });
+  const force = options?.force ?? false;
 
-  if (error) {
-    console.warn("[dealSubmissionService] Failed to fetch deals_near:", error);
-    if (!hasLoadedFromDb) {
-      currentDealsSnapshot = mergeDealsWithSession(MOCK_DEALS);
-      notifyDealsListeners();
-    }
-    return currentDealsSnapshot;
+  if (
+    !force &&
+    hasLoadedFromDb &&
+    lastFetchedCenter &&
+    distanceInMeters(lastFetchedCenter, center) < MIN_REFETCH_DISTANCE_METERS
+  ) {
+    return liveState.deals;
   }
 
-  hasLoadedFromDb = true;
-  const dbDeals = (data ?? []).map(mapDealsNearRow);
-  currentDealsSnapshot = mergeDealsWithSession(dbDeals);
-  notifyDealsListeners();
-  return currentDealsSnapshot;
+  if (
+    inFlightFetch &&
+    inFlightTarget &&
+    distanceInMeters(inFlightTarget, center) < MIN_REFETCH_DISTANCE_METERS
+  ) {
+    return inFlightFetch;
+  }
+
+  const fetchEpoch = storeEpoch;
+  inFlightTarget = center;
+
+  const request = (async () => {
+    const { data, error } = await supabase.rpc("deals_near", {
+      p_latitude: center.latitude,
+      p_longitude: center.longitude,
+      p_radius_m: DEALS_FETCH_RADIUS_METERS,
+      p_include_expired: false,
+      p_limit: DEALS_FETCH_LIMIT,
+    });
+
+    if (fetchEpoch !== storeEpoch) {
+      return liveState.deals;
+    }
+
+    if (error) {
+      console.warn(
+        "[dealSubmissionService] Failed to fetch deals_near:",
+        error,
+      );
+      liveState = {
+        deals: hasLoadedFromDb ? liveState.deals : mergeDealsWithSession([]),
+        isLoading: false,
+        error:
+          "Nie udało się pobrać okazji z okolicy. Sprawdź połączenie i spróbuj ponownie.",
+      };
+      notifyDealsListeners();
+      return liveState.deals;
+    }
+
+    hasLoadedFromDb = true;
+    lastFetchedCenter = center;
+    const dbDeals = (data ?? []).map(mapDealsNearRow);
+    liveState = {
+      deals: mergeDealsWithSession(dbDeals),
+      isLoading: false,
+      error: null,
+    };
+    notifyDealsListeners();
+    return liveState.deals;
+  })();
+
+  inFlightFetch = request;
+  try {
+    return await request;
+  } finally {
+    if (inFlightFetch === request) {
+      inFlightFetch = null;
+      inFlightTarget = null;
+    }
+  }
 }
 
 /**
  * Subscribes a screen to live approved deals from Supabase + newly published deals.
  */
 export function useLiveDeals(center?: LatLng | null) {
-  const deals = useSyncExternalStore(
+  const state = useSyncExternalStore(
     subscribeDeals,
-    getDealsSnapshot,
-    getDealsSnapshot,
+    getLiveDealsState,
+    getLiveDealsState,
   );
 
   const lat = center?.latitude ?? DEFAULT_CENTER.latitude;
@@ -159,12 +244,17 @@ export function useLiveDeals(center?: LatLng | null) {
   const refreshDeals = useCallback(
     async (overrideCenter?: LatLng | null) => {
       const target = overrideCenter ?? { latitude: lat, longitude: lng };
-      return fetchApprovedDeals(target);
+      return fetchApprovedDeals(target, { force: true });
     },
     [lat, lng],
   );
 
-  return { deals, refreshDeals };
+  return {
+    deals: state.deals,
+    isLoading: state.isLoading,
+    error: state.error,
+    refreshDeals,
+  };
 }
 
 function resolveImageFormat(
@@ -291,7 +381,7 @@ export async function submitDeal(
 
     const validUntilDate = getCalculatedExpirationDate(
       formData.expirationType,
-      formData.customDate,
+      formData.customDays,
     );
 
     const price = formData.offerMode === "price" ? formData.price : undefined;
@@ -301,10 +391,10 @@ export async function submitDeal(
         : undefined;
 
     const { data: dealId, error } = await supabase.rpc("submit_deal", {
-      // validateAll() guarantees category and location are present before submission.
+      // validateAll() guarantees category, storeName, and location before submission.
       p_category_id: formData.category!,
       p_title: formData.title.trim(),
-      p_valid_until: validUntilDate.toISOString(),
+      p_valid_until: validUntilDate ? validUntilDate.toISOString() : undefined,
       p_price: price,
       p_discount_label: discountLabel,
       p_location_id: formData.selectedStoreId || undefined,
@@ -325,27 +415,33 @@ export async function submitDeal(
       id: dealId,
       title: formData.title.trim(),
       description: formData.description.trim() || undefined,
-      storeName: formData.storeName.trim() || DEFAULT_PIN_LOCATION_NAME,
+      storeName: formData.storeName.trim(),
       address: formData.storeAddress.trim(),
       category: formData.category!,
       location: dealCoordinates,
       price: price as unknown as number,
       badgeText: discountLabel,
       imageUrl: publicImageUrl,
-      validUntil: validUntilDate.toISOString(),
+      validUntil: validUntilDate
+        ? validUntilDate.toISOString()
+        : NO_EXPIRATION_FALLBACK_ISO,
       createdAt: new Date().toISOString(),
       confirmations: 0,
       denials: 0,
     };
 
     sessionSubmittedDeals.set(dealId, optimisticDeal);
-    currentDealsSnapshot = [
-      optimisticDeal,
-      ...currentDealsSnapshot.filter((d) => d.id !== dealId),
-    ];
+    liveState = {
+      deals: [
+        optimisticDeal,
+        ...liveState.deals.filter((d) => d.id !== dealId),
+      ],
+      isLoading: false,
+      error: null,
+    };
     notifyDealsListeners();
 
-    void fetchApprovedDeals(dealCoordinates);
+    void fetchApprovedDeals(dealCoordinates, { force: true });
 
     return {
       dealId,
@@ -357,45 +453,4 @@ export async function submitDeal(
     }
     throw error;
   }
-}
-
-/**
- * Reports a deal for violating community rules:
- * - 1st–2nd distinct user report moves it to `in_moderation` (stays visible on map).
- * - 3rd+ distinct user report moves it to `needs_approval` and hides it from the map.
- */
-export async function reportDeal(
-  dealId: string,
-  reason?: string,
-): Promise<Database["public"]["Enums"]["moderation_status"]> {
-  const { data: nextStatus, error } = await supabase.rpc("report_deal", {
-    p_deal_id: dealId,
-    p_reason: reason?.trim() || undefined,
-  });
-
-  if (error) {
-    const msg = error.message.toLowerCase();
-    if (error.code === "54000" || msg.includes("too many reports")) {
-      throw new Error(
-        "Wysłano zbyt wiele zgłoszeń w krótkim czasie. Spróbuj ponownie później.",
-      );
-    }
-    if (msg.includes("cannot report own deal")) {
-      throw new Error("Nie możesz zgłosić własnej okazji.");
-    }
-    throw new Error("Nie udało się zgłosić okazji. Spróbuj ponownie później.");
-  }
-
-  if (
-    nextStatus === "needs_approval" ||
-    nextStatus === "pending" ||
-    nextStatus === "rejected"
-  ) {
-    reportedDealIds.add(dealId);
-    sessionSubmittedDeals.delete(dealId);
-    currentDealsSnapshot = currentDealsSnapshot.filter((d) => d.id !== dealId);
-    notifyDealsListeners();
-  }
-
-  return nextStatus;
 }

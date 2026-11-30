@@ -1,7 +1,8 @@
 -- KAN-14: Deal submission, photo storage, server-side moderation & reporting.
 --
 -- Design notes:
---   * Deals have an optional price (`NULL` = unspecified, `0` = Gratis, `> 0` = PLN).
+--   * Deals have an optional price (`NULL` = unspecified, `0` = Gratis, `> 0` = PLN)
+--     and an optional `valid_until` (`NULL` = no expiration / until revoked).
 --   * `image_url` stores only verified `deal-images` Storage object paths owned
 --     by the author (`<user_uuid>/<file>.(jpg|png|webp)`), never arbitrary URLs.
 --   * `submit_deal` enforces server-side profanity filtering (`contains_profanity`)
@@ -30,11 +31,18 @@ on conflict (id) do update set
   file_size_limit = excluded.file_size_limit,
   allowed_mime_types = excluded.allowed_mime_types;
 
+-- Public bucket URLs serve files without SELECT RLS (which would allow bucket-wide .list()).
+-- Own-folder SELECT is scoped strictly to the uploader so storage.remove() cleanup still works.
 drop policy if exists "deal_images_public_read" on storage.objects;
-create policy "deal_images_public_read" on storage.objects
+
+drop policy if exists "deal_images_auth_select_own" on storage.objects;
+create policy "deal_images_auth_select_own" on storage.objects
   for select
-  to anon, authenticated
-  using (bucket_id = 'deal-images');
+  to authenticated
+  using (
+    bucket_id = 'deal-images'
+    and (storage.foldername(name))[1] = (select auth.uid())::text
+  );
 
 drop policy if exists "deal_images_auth_insert" on storage.objects;
 create policy "deal_images_auth_insert" on storage.objects
@@ -54,7 +62,7 @@ create policy "deal_images_auth_delete" on storage.objects
     and (storage.foldername(name))[1] = (select auth.uid())::text
   );
 
--- 3. Deals schema & RLS policies for 'in_moderation' visibility --------------
+-- 3. Deals schema & RLS policies for 'in_moderation' and nullable valid_until
 
 alter table public.deals
   add column if not exists image_url text;
@@ -62,6 +70,7 @@ alter table public.deals
 alter table public.deals
   alter column price drop not null,
   alter column price drop default,
+  alter column valid_until drop not null,
   alter column moderation_status set default 'approved'::public.moderation_status;
 
 alter table public.deals
@@ -103,7 +112,7 @@ create policy "deal_votes_insert_own" on public.deal_votes
       from public.deals d
       where d.id = deal_votes.deal_id
         and d.moderation_status::text in ('approved', 'in_moderation')
-        and d.valid_until > now()
+        and (d.valid_until is null or d.valid_until > now())
         and d.created_by is distinct from (select auth.uid())
     )
   );
@@ -120,7 +129,7 @@ create policy "deal_votes_update_own" on public.deal_votes
       from public.deals d
       where d.id = deal_votes.deal_id
         and d.moderation_status::text in ('approved', 'in_moderation')
-        and d.valid_until > now()
+        and (d.valid_until is null or d.valid_until > now())
         and d.created_by is distinct from (select auth.uid())
     )
   );
@@ -1315,7 +1324,7 @@ $function$;
 revoke all on function public.protect_deal_moderation() from public, anon, authenticated;
 grant execute on function public.protect_deal_moderation() to postgres, service_role;
 
--- 6. Update deals_near: keep 'approved' and 'in_moderation' visible ----------
+-- 6. Update deals_near: keep 'approved'/'in_moderation' and null valid_until -
 
 drop function if exists public.deals_near(
   double precision, double precision, integer, boolean, integer
@@ -1394,7 +1403,11 @@ create or replace function public.deals_near (
   join public.deals d on d.location_id = l.id
   join public.categories c on c.id = d.category_id
   where d.moderation_status::text in ('approved', 'in_moderation')
-    and (coalesce(p_include_expired, false) or d.valid_until > now())
+    and (
+      coalesce(p_include_expired, false)
+      or d.valid_until is null
+      or d.valid_until > now()
+    )
   order by st_distance(l.location, o.point)
   limit least(greatest(coalesce(p_limit, 200), 1), 500);
 $function$;
@@ -1452,17 +1465,22 @@ revoke all on function public.locations_near(double precision, double precision,
 grant execute on function public.locations_near(double precision, double precision, integer, integer)
   to anon, authenticated, postgres, service_role;
 
--- 8. Deal submission RPC (profanity check, verified storage path, approved) --
+-- 8. Deal submission RPC (optional price & valid_until, verified storage) ----
 
 drop function if exists public.submit_deal(
   text, text, numeric, timestamp with time zone, uuid, text, text,
   double precision, double precision, text, numeric, text, text
 );
 
+drop function if exists public.submit_deal(
+  text, text, timestamp with time zone, numeric, uuid, text, text,
+  double precision, double precision, text, numeric, text, text, text
+);
+
 create or replace function public.submit_deal (
   p_category_id        text,
   p_title              text,
-  p_valid_until        timestamp with time zone,
+  p_valid_until        timestamp with time zone default null,
   p_price              numeric                  default null,
   p_location_id        uuid                     default null,
   p_location_name      text                     default null,
@@ -1502,7 +1520,7 @@ begin
       using errcode = '22023';
   end if;
 
-  if p_valid_until is null or p_valid_until <= now() then
+  if p_valid_until is not null and p_valid_until <= now() then
     raise exception 'valid_until must be in the future'
       using errcode = '22023';
   end if;
@@ -1547,9 +1565,10 @@ begin
     end if;
   else
     if v_location_name is null
+      or char_length(v_location_name) not between 2 and 120
       or p_location_latitude is null
       or p_location_longitude is null then
-      raise exception 'provide p_location_id, or a location name with coordinates'
+      raise exception 'provide p_location_id, or a valid location name (2-120 chars) with coordinates'
         using errcode = '22023';
     end if;
 
@@ -1710,7 +1729,6 @@ begin
   on conflict (deal_id, user_id) do update set
     reason = coalesce(excluded.reason, public.deal_reports.reason);
 
-  -- deal_reports PK is (deal_id, user_id), so count(*) is strictly distinct users
   select count(*)
   into v_distinct_reporters
   from public.deal_reports r
