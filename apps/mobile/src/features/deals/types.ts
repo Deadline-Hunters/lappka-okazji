@@ -24,7 +24,7 @@ export type Deal = {
   address: string;
   category: DealCategory;
   location: LatLng;
-  price: number;
+  price?: number;
   oldPrice?: number;
   validUntil: string;
   createdAt: string;
