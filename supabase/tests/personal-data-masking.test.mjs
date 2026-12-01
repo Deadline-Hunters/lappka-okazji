@@ -78,6 +78,9 @@ const metadata = {
   first_name: "Zofia",
   last_name: "Wiśniewska",
   username: `kan35_${randomUUID().replaceAll("-", "").slice(0, 20)}`,
+  // Required by registration (KAN-65).
+  age: 30,
+  terms_accepted: true,
 };
 
 test("first and last name cannot be selected directly", async (t) => {
@@ -130,7 +133,13 @@ test("masked data hides names and email", async (t) => {
 });
 
 test("masked data is null for empty fields", async (t) => {
-  const { client } = await createSignedInUser(t, {});
+  // Registration requires names, so clear them afterwards.
+  const { client, userId } = await createSignedInUser(t, metadata);
+  const { error: clearError } = await admin
+    .from("profiles")
+    .update({ first_name: null, last_name: null })
+    .eq("id", userId);
+  assert.ifError(clearError);
 
   const { data, error } = await client
     .rpc("get_my_personal_data_masked")
@@ -178,6 +187,8 @@ test("users only see their own data", async (t) => {
   const second = await createSignedInUser(t, {
     first_name: "Piotr",
     last_name: "Zieliński",
+    age: 30,
+    terms_accepted: true,
   });
 
   const { data } = await second.client
