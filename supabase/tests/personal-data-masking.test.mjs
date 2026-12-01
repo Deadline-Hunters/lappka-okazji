@@ -196,12 +196,18 @@ test("users only see their own data", async (t) => {
 test("five wrong passwords block further attempts", async (t) => {
   const { client, password } = await createSignedInUser(t, metadata);
 
-  for (let attempt = 0; attempt < 5; attempt += 1) {
+  for (let attempt = 0; attempt < 4; attempt += 1) {
     const { data } = await client
       .rpc("reveal_my_personal_data", { p_password: "wrong-password" })
       .single();
     assert.equal(data.status, "invalid_password");
   }
+
+  // The 5th wrong password already reports the lockout.
+  const { data: fifth } = await client
+    .rpc("reveal_my_personal_data", { p_password: "wrong-password" })
+    .single();
+  assert.equal(fifth.status, "too_many_attempts");
 
   // Even the correct password is refused while the limit is active.
   const { data, error } = await client

@@ -10,8 +10,8 @@ export type SubmissionStatus = "active" | "expired";
  */
 export interface UserProfileDto {
   id: string;
-  firstName: string;
-  lastName: string;
+  // Public username only. First name, last name and email are personal data
+  // (KAN-35): they are masked and shown only by `PersonalDataCard`.
   username: string;
   isVerified: boolean;
   createdAt?: string;

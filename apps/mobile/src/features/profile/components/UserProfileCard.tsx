@@ -13,8 +13,8 @@ interface Props {
 }
 
 export function UserProfileCard({ user, stats }: Props) {
-  const fullName = `${user.firstName} ${user.lastName}`.trim();
-
+  // The card shows the public username only. First name, last name and email
+  // are personal data, starred in `PersonalDataCard` until the password check.
   return (
     <Card style={styles.card}>
       {/* Decorative pastel glow at the top-left of the card */}
@@ -25,7 +25,7 @@ export function UserProfileCard({ user, stats }: Props) {
         <View style={styles.userInfo}>
           <View style={styles.nameRow}>
             <Text style={styles.name} numberOfLines={1}>
-              {fullName}
+              @{user.username}
             </Text>
             {user.isVerified && (
               <View
@@ -36,7 +36,6 @@ export function UserProfileCard({ user, stats }: Props) {
               </View>
             )}
           </View>
-          <Text style={styles.username}>@{user.username}</Text>
         </View>
       </View>
 

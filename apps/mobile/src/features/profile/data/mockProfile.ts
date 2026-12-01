@@ -27,8 +27,6 @@ function getDaysAgo(days: number, hours = 12, minutes = 0): string {
 export const MOCK_PROFILE: ProfileDto = {
   user: {
     id: "usr_kamil_kowalski_42",
-    firstName: "Kamil",
-    lastName: "Kowalski",
     username: "Kamil_PK",
     isVerified: true,
     createdAt: "2025-01-15T10:00:00.000Z",
