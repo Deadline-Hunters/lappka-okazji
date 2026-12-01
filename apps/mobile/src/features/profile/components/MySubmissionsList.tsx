@@ -1,25 +1,36 @@
 import { StyleSheet, View } from "react-native";
 
+import { Button } from "@/components/Button";
 import { EmptyState } from "@/components/EmptyState";
 import { LoadingState } from "@/components/LoadingState";
+import { spacing } from "@/theme";
 
-import type { MySubmissionDto } from "../types";
+import { useMySubmissions } from "../hooks/useMySubmissions";
 import { SubmissionCard } from "./SubmissionCard";
 
 interface Props {
-  submissions: MySubmissionDto[];
-  isLoading?: boolean;
-  error?: Error | null;
-  onRetry?: () => void;
+  // Bump it to reload the history from the newest page.
+  refreshKey?: number;
 }
 
-export function MySubmissionsList({
-  submissions,
-  isLoading,
-  error,
-  onRetry,
-}: Props) {
-  if (isLoading) {
+/**
+ * "Moje zgłoszenia": the user's own submissions in every status, newest
+ * first. Loads and pages its own data, 10 submissions at a time, with
+ * "Pokaż więcej" for older ones.
+ */
+export function MySubmissionsList({ refreshKey = 0 }: Props) {
+  const {
+    submissions,
+    isLoading,
+    isLoadingMore,
+    hasMore,
+    error,
+    loadMoreError,
+    refresh,
+    loadMore,
+  } = useMySubmissions(refreshKey);
+
+  if (isLoading && submissions.length === 0) {
     return <LoadingState message="Ładowanie Twoich zgłoszeń..." />;
   }
 
@@ -31,9 +42,7 @@ export function MySubmissionsList({
         tone="danger"
         title="Nie udało się pobrać zgłoszeń"
         message={error.message}
-        action={
-          onRetry ? { label: "Spróbuj ponownie", onPress: onRetry } : undefined
-        }
+        action={{ label: "Spróbuj ponownie", onPress: refresh }}
       />
     );
   }
@@ -54,6 +63,26 @@ export function MySubmissionsList({
       {submissions.map((submission) => (
         <SubmissionCard key={submission.id} submission={submission} />
       ))}
+
+      {loadMoreError ? (
+        <EmptyState
+          card
+          icon="alert-circle-outline"
+          tone="danger"
+          title="Nie udało się pobrać starszych zgłoszeń"
+          message={loadMoreError.message}
+          action={{ label: "Spróbuj ponownie", onPress: loadMore }}
+        />
+      ) : hasMore ? (
+        <Button
+          label="Pokaż więcej"
+          variant="secondary"
+          icon="chevron-down-outline"
+          loading={isLoadingMore}
+          onPress={loadMore}
+          style={styles.loadMore}
+        />
+      ) : null}
     </View>
   );
 }
@@ -61,5 +90,8 @@ export function MySubmissionsList({
 const styles = StyleSheet.create({
   listContainer: {
     width: "100%",
+  },
+  loadMore: {
+    marginTop: spacing.sm,
   },
 });
