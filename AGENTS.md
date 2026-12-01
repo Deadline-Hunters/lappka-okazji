@@ -2,7 +2,7 @@
 
 Context for coding agents working in this repo. The root `CLAUDE.md` imports this file, so Claude Code loads it from the repo root as well.
 
-**Łappka Okazji** is a Polish mobile app for finding local deals ("okazje") on a map. Users report deals and confirm or deny them (Yanosik-style). It also has coupons (which are affiliate brand deals), a profile with submission history, and "Łappsy" reward points. It is a student team project (Projekt biznesowy, semester 5) with an MVP target of **30.11.2026**. Work is tracked in Jira project **KAN**, and the UI is designed in Figma.
+**Łappka Okazji** is a Polish mobile app for finding local deals ("okazje") on a map. Users report deals and confirm or deny them (Yanosik-style). It also has coupons (which are affiliate brand deals), a profile with submission history, and "Łappsy" reward points. Work is tracked in Jira project **KAN**, and the UI is designed in Figma.
 
 ## Stack
 
@@ -10,14 +10,7 @@ Context for coding agents working in this repo. The root `CLAUDE.md` imports thi
 - `apps/mobile`: **Expo SDK 58**, React Native 0.88, React 19.3, **Expo Router** with typed routes, TypeScript `strict`, `@/*` → `apps/mobile/src/*`.
 - Backend: **Supabase, run locally** (Docker + Supabase CLI, `supabase/config.toml`). Data, auth users and storage don't sync between developers, so migrations and `seed.sql` must be committed. The schema lives in `supabase/migrations`.
 - The client is in `src/lib/supabase.ts`. It reads `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY` from `apps/mobile/.env`, which is gitignored. Never commit or print its values.
-
-## Expo has changed, so don't trust your training data
-
-Expo ships breaking changes every SDK release. Before writing code that touches an Expo or React Native API:
-
-1. Check the `expo` version in `apps/mobile/package.json` (currently 58).
-2. Read the matching docs: <https://docs.expo.dev/versions/v58.0.0/>
-3. For anything else, start from <https://docs.expo.dev/llms.txt> and never answer from memory.
+- Expo ships breaking changes every SDK release. Before writing code that touches an Expo or React Native API, check the `expo` version in `apps/mobile/package.json` (currently 58), read the matching docs at <https://docs.expo.dev/versions/v58.0.0/>, and for anything else start from <https://docs.expo.dev/llms.txt>. Never answer from memory.
 
 ## Commands (from the repo root)
 
@@ -27,8 +20,11 @@ npm run mobile              # expo start in apps/mobile, then scan the QR code w
 npm run mobile:web          # quick check in a browser
 npm run format              # Prettier --write
 npm run format:check        # Prettier --check (CI)
+npm run lint                # ESLint
 npm run typecheck           # tsc --noEmit for apps/mobile (CI)
 npm run supabase:start      # local Supabase (needs Docker)
+npm run supabase:stop       # stop local Supabase
+npm run supabase:reset      # reapply migrations and seed
 npm run db:types            # regenerate database.types.ts from local Supabase
 npm run db:types:check      # verify the committed types are current (CI)
 cd apps/mobile && npx expo install <pkg>    # add deps, never a bare `npm i`
@@ -37,46 +33,54 @@ cd apps/mobile && npx expo install --check  # verify SDK-compatible versions
 
 - `apps/mobile/src/lib/database.types.ts` is generated, so never edit it by hand. After changing a migration, run `npm run supabase:start` then `npm run db:types`, and commit the regenerated file.
 - `npm run db:types:check` regenerates the types in memory and exits non-zero if the committed file is stale; it never writes to the file. CI runs it in `.github/workflows/db-types.yml`, but only when the database or the types file changes.
-- There is no lint or test step. CI (`.github/workflows/ci.yml`) runs `npm ci`, then `format:check`, then `typecheck` on every PR and on pushes to `develop`, `test` and `main`.
-- The pre-commit hook runs `lint-staged` (Prettier check on the staged files), then `git diff --check --cached`, then `typecheck`. Don't skip it.
-- Run `npm run format` and `npm run typecheck` before calling a task done.
+- CI (`.github/workflows/ci.yml`) runs `npm ci`, then `format:check`, `lint` and `typecheck` on every PR and on pushes to `develop`, `test` and `main`.
+- The pre-commit hook runs `lint-staged` (Prettier check on the staged files), then `git diff --check --cached`, then `npm run lint` and `npm run typecheck`. Don't skip it.
+- Run `format`, `lint` and `typecheck` before calling a task done.
 
 ## Rules
 
 - **Language:** code in English, UI in Polish. English covers file, route and component names, variables, types, union values and comments. Polish covers everything the user sees: titles, labels, messages, `accessibilityLabel`s, permission strings and mock data. Legacy exception: the `DealCategory` keys (`jedzenie`, `kawa`, …) are Polish.
 - **Expo Go only.** The team tests with `npx expo start` and Expo Go on Android. Don't add native modules that Expo Go doesn't ship, because that would force a dev build on everyone. Raise it with the team first. No EAS builds and no CI/CD changes for now.
-- **Structure:**
-  - A feature lives in `src/features/<feature>/` (screen, `components/`, `types.ts`, `mock*.ts`).
-  - Route files in `src/app/` are thin re-exports, and no non-route code goes in `src/app/`.
-  - Import with `@/`.
-  - Colors, spacing, radius and shadows come from `@/theme`, with no stray hex values. Use `StyleSheet.create`.
-- **Reuse before adding.** Check `src/components/` (below) before writing a new button, input, chip or card. Add a new shared component only when two views need it.
-- **Theme tokens:** add new tokens only when Figma needs them, and **never change an existing value**, because that restyles other people's screens.
-- **Shared files** affect everyone: `theme/index.ts`, `features/deals/types.ts` + `mockDeals.ts` (used by the deals list _and_ the map), `lib/geo.ts`, `app/(tabs)/_layout.tsx`, `package.json`/lock, `app.json`. List every change to them in the PR.
+- **Styling:** colors, spacing, radius and shadows come from `@/theme`, with no stray hex values. Use `StyleSheet.create`. Add new tokens only when Figma needs them, and **never change an existing value**, because that restyles other people's screens.
+- **Shared files** affect everyone: `theme/index.ts`, `features/deals/types.ts` + `mockDeals.ts`, `lib/geo.ts`, `app/(tabs)/_layout.tsx`, `package.json`/lock, `app.json`. List every change to them in the PR.
 - **Mobile UX:** handle the keyboard (`keyboardShouldPersistTaps`, dismiss on drag), give every list Polish empty and error states, and keep tap targets at 44 px or more (`IconButton` adds `hitSlop`). Android comes first.
+- **Errors:** log with `console.error` and context; keep validation inline and don't show `Alert` popups for failures. Import `Alert` from `@/lib/alert`, not `react-native`: native platforms use the system alert, web uses SweetAlert2, and web alerts support up to two buttons.
+- **Database:** use the typed Supabase client (`createClient<Database>` with `database.types.ts`) and infer RPC/table results. Don't hand-write row types or casts.
 - **Native dirs:** `ios/` and `android/` are generated (Continuous Native Generation) and gitignored. Never edit or commit them.
 
-## Git
+## Project structure
 
-- Long-lived branches are `main`, `test` and `develop`. **PRs target `develop`.**
-- Feature branches are named `feature/KAN-<n>-<slug>`. Jira links PRs by the `KAN-<n>` key, so keep it in the branch name and the PR title.
-- Commits use Conventional Commits with the ticket as scope, in English, e.g. `feat(KAN-32): map header, search and deal voting`.
+```text
+apps/mobile/src/
+├── app/          # Expo Router: (tabs)/, auth, add-deal, deals/[id]
+├── components/   # shared UI
+├── features/     # auth, coupons, deals (with form/), map, preferences, profile
+├── lib/          # supabase, auth session, alert, format, geo, search, db types
+└── theme/        # colors, spacing, radius, shadows
+```
 
-## App shell
-
+- A feature lives in `src/features/<feature>/` (screen, `components/`, `types.ts`, `mock*.ts`, services, validation). Route files in `src/app/` are thin re-exports, and no non-route code goes in `src/app/`. Import with `@/`.
 - `src/app/(tabs)/_layout.tsx` defines **5 tabs**: `index` = Mapa, `deals` = Okazje, `coupons` = Kupony, `profile` = Profil, `preferences` = Preferencje (favorite categories; KAN-34).
-- Every tab gets the same `AppHeader` (app name + tab title) from the layout's `header` option, which also handles the top safe-area inset. Screens don't draw their own top bar or add a top inset.
-- Product decisions (KAN-11):
-  - **The profile is not a social profile.** It is for points and your own history, so there are no avatars or profile photos, and `UserProfileDto` has no `avatarUrl`.
-  - There is **no notifications bell** until push notifications exist (KAN-22).
-  - The **Obserwowane** (watchlist) tab was removed. Okazje keeps a local bookmark and a "Zapisane" sort for now.
-  - Mock data uses **no stock photos**. Cards fall back to initials or emoji.
+- Use **Expo Router** for all navigation. Routes live in `src/app/`: every file there is a screen, and `_layout.tsx` files define navigators. Import `Link`, `router` and `useLocalSearchParams` from `expo-router`. Docs: <https://docs.expo.dev/router/introduction.md>.
+
+## Product decisions
+
+- **The profile is not a social profile.** It is for points and your own history, so there are no avatars or profile photos, and `UserProfileDto` has no `avatarUrl`.
+- There is **no notifications bell** until push notifications exist (KAN-22).
+
+## Where data comes from
+
+- **Real Supabase:** coupons, auth accounts, deal submissions.
+- **On the device:** preferences (AsyncStorage); votes and bookmarks (in-memory `deals-interaction.tsx`, reset on reload).
+- **Mock data:** the deals list, map and details read `MOCK_DEALS`; the profile uses `profileService` mocks. A submitted deal is saved to the database but does not appear in the list yet.
 
 ## Shared UI (`src/components/`)
 
+Check `src/components/` before writing a new button, input, chip or card. Add a shared component only when two views need it.
+
 | Component | Use it for |
 | --- | --- |
-| `AppHeader` | Tab header. Rendered by the tabs layout only. |
+| `AppHeader` | Tab header with the app name and tab title. Rendered by the tabs layout only, which handles the top safe-area inset; the Mapa tab hides it and floats its search over the map. Screens don't draw their own top bar or add a top inset. |
 | `ScreenHeader` | Header of a pushed or standalone screen: title plus optional back arrow (`onBack`) and `left`/`right` slots. |
 | `SearchBar` | Every search field. `onFilterPress` shows the "Filtry" button, and `elevated` is for floating over the map. |
 | `FilterChips` / `Chip` | A horizontal single-select chip row (`ChipOption<T>`: `id`, `label`, `icon` or `emoji`). `elevated` makes the chips white for use over the map. Use `Chip` for wrapping layouts. |
@@ -119,34 +123,39 @@ Helpers:
 - Ruled out, so don't re-propose them: `react-native-maps` (OSM returns 403 in Expo Go), `expo-maps` (Google only, no Expo Go), native MapLibre RN (needs a dev build), CARTO basemaps (needs a key).
 - `LogBox.ignoreLogs(["DomWebView.injectJavaScript"])` in the root layout works around an SDK 58 bug. Leave it in.
 
+## Auth & accounts
+
+- Email/password through Supabase. Local email signups require a six-digit confirmation code; view messages in the Mailpit UI at <http://127.0.0.1:54324>. The seeded users are already confirmed. After changing `supabase/config.toml`, restart Supabase with `npm run supabase:stop` and `npm run supabase:start`; a database reset is not needed.
+- Registration profiles (KAN-47): the `auth.users` trigger copies optional `first_name`, `last_name` and `username` metadata into a new profile; otherwise it generates a unique username. Existing profiles are not overwritten. Test with `node --test supabase/tests/registration-profile.test.mjs` and `docker exec -i supabase_db_lappkaOkazji psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/registration_profile.sql` against local Supabase.
+- Dev login shortcut: the auth screen has a `[DEV] Zaloguj` button that signs in as the first seeded user (`kamil.seed@example.com` / `password`). It needs a running local Supabase (`npm run supabase:reset` loads the seed).
+- Session storage: on Android and iOS, the Supabase session is encrypted with AES-GCM in AsyncStorage, with the key in SecureStore. Existing plaintext sessions are migrated on first access; do not remove the old value before the encrypted write succeeds. SecureStore is unavailable on web, so the existing browser storage is retained there. Token auto-refresh follows the native app's foreground state.
+- Logout (KAN-48): logout clears the Supabase session, in-memory screen state and local app data, including preferences. Native AsyncStorage is cleared in bulk; on web, only keys prefixed `lappka.` or `lappka:` are removed after Supabase clears its own session keys. New web app data must use one of those prefixes. Persistent session and pending-logout markers keep cleanup retryable after a restart; remove them only after cleanup succeeds. `SIGNED_OUT` also initiates cleanup when it did not originate from the logout button.
+- Guest mode (KAN-63): „Kontynuuj jako gość” lets people browse without an account (`isGuest` in `useAuthSession()`). Wrap every action that needs an account (voting, bookmarking, adding deals) with `useRequireAccount()` from `@/lib/auth-session`. An account action opens auth without discarding the guest's current screen; after sign-in or email confirmation, navigation returns there. Update the allowlist in `auth-navigation.ts` when adding routes that can be restored after sign-in.
+- Google/Apple sign-in is announced but not implemented.
+
+## Deal submission form (`features/deals/form/`)
+
+- Route `/add-deal`. Guests can open the form, but publishing requires an account.
+- Three steps: photo (`expo-image-picker`, camera or library), title, category and optional price; location on the map with GPS, a draggable pin and nearby stores from the `locations_near` RPC; validity date, optional description and a summary.
+- A Polish profanity filter runs locally before submission.
+- Photos go to the `deal-images` bucket under `${userId}/…` (RLS restricts writes to the owner). The `submit_deal` RPC creates the deal; orphaned photos are cleaned up if the RPC fails.
+
 ## Gotchas
 
 - **Windows line endings:** with `core.autocrlf=true`, files are checked out with CRLF, and Prettier (which expects LF) flags them. The hook then rejects files you edited. Run `npm run format`, or `npx prettier --write <files>`, before committing. To check without rewriting, use `npx prettier --check --end-of-line auto .`.
 - **Several clones on one machine:** Metro's cache is shared between clones. If the map fails with `Unable to resolve "../<other-clone>/…/DealsMap.tsx"`, restart with `cd apps/mobile && npx expo start --clear`. `npm run mobile -- --clear` does not forward the flag.
-- **Expo Go can't connect:** turn off your VPN or try `npx expo start --tunnel`.
-- **Dev login shortcut:** the auth screen has a `[DEV] Zaloguj` button that signs in as the first seeded user (`kamil.seed@example.com` / `password`). It needs a running local Supabase (`npm run supabase:reset` loads the seed).
-- **Auth session storage:** on Android and iOS, the Supabase session is encrypted with AES-GCM in AsyncStorage, with the key in SecureStore. Existing plaintext sessions are migrated on first access; do not remove the old value before the encrypted write succeeds. SecureStore is unavailable on web, so the existing browser storage is retained there. Token auto-refresh follows the native app's foreground state.
-- **Logout (KAN-48):** logout clears the Supabase session, in-memory screen state and local app data, including preferences. Native AsyncStorage is cleared in bulk; on web, only keys prefixed `lappka.` or `lappka:` are removed after Supabase clears its own session keys. New web app data must use one of those prefixes. Persistent session and pending-logout markers keep cleanup retryable after a restart; remove them only after cleanup succeeds. `SIGNED_OUT` also initiates cleanup when it did not originate from the logout button.
 - **Alerts:** import `Alert` from `@/lib/alert`, not `react-native`. Native platforms use the system alert; web uses SweetAlert2. Web alerts support up to two buttons.
-- **Email confirmation:** local email signups require a six-digit confirmation code. View messages in the Mailpit UI at `http://127.0.0.1:54324`. After changing `supabase/config.toml`, restart Supabase with `npm run supabase:stop` and `npm run supabase:start`; a database reset is not needed. The seeded users are already confirmed.
-- **Registration profiles (KAN-47):** the `auth.users` trigger copies optional `first_name`, `last_name` and `username` metadata into a new profile; otherwise it generates a unique username. Existing profiles are not overwritten. Test with `node --test supabase/tests/registration-profile.test.mjs` and `docker exec -i supabase_db_lappkaOkazji psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/registration_profile.sql` against local Supabase.
+- **Expo Go can't connect:** turn off your VPN or try `npx expo start --tunnel`.
 - **Personal data masking (KAN-35):** `authenticated` can no longer select `profiles.first_name` / `last_name` (column grants; `select("*")` on `profiles` fails with `42501`). Read them through `get_my_personal_data_masked()` (starred, e.g. `K*****`, `k****@e****.com`) or `reveal_my_personal_data(p_password)`, which checks the password in the database and returns `status` = `ok`, `invalid_password` or `too_many_attempts` (5 wrong passwords per 15 minutes). The UI is `PersonalDataCard` in the profile. Never log the reveal request. Test with `node --test supabase/tests/personal-data-masking.test.mjs` against local Supabase.
-- **Guest mode (KAN-63):** „Kontynuuj jako gość” lets people browse without an account (`isGuest` in `useAuthSession()`). Wrap every action that needs an account (voting, bookmarking, adding deals) with `useRequireAccount()` from `@/lib/auth-session`. An account action opens auth without discarding the guest's current screen; after sign-in or email confirmation, navigation returns there. Update the allowlist in `auth-navigation.ts` when adding routes that can be restored after sign-in.
 - **Optional deal prices (`null` / `undefined` vs `0`):** in `public.deals`, `price` is nullable (`null` = price not specified, e.g. `-30%` or `2+1`; `0` = `"Gratis"`). Always guard with `price != null` before relational comparisons (`>`, `<`, `<=`, `>=`) or `"Gratis"` fallbacks: in JS, `undefined > 0` evaluates to `false` (so an unguarded `price > 0 ? formatPrice(price) : "Gratis"` wrongly labels missing prices as `"Gratis"` — e.g. update `DealDetailsScreen` `handleShare` when connecting it to Supabase), while `null` coerces to `0` (`null >= 0` and `null <= oldPrice` are `true`, which would miscalculate discounts as `100%`). Prefer `PriceTag` or explicit `price === 0` / `price != null` checks.
 
-## Navigation & routing
+## Git
 
-- Use **Expo Router** for all navigation. Routes live in `src/app/`: every file there is a screen, and `_layout.tsx` files define navigators.
-- Import `Link`, `router` and `useLocalSearchParams` from `expo-router`.
-- Docs: <https://docs.expo.dev/router/introduction.md>
+- Long-lived branches are `main`, `test` and `develop`. **PRs target `develop`.**
+- Feature branches are named `feature/KAN-<n>-<slug>`. Jira links PRs by the `KAN-<n>` key, so keep it in the branch name and the PR title.
+- Commits use Conventional Commits with the ticket as scope, in English, e.g. `feat(KAN-32): map header, search and deal voting`.
 
-## Deal submission form (`features/deals/form/`)
+## Documentation
 
-- Route: `/add-deal` (`src/app/add-deal.tsx`). Entry buttons and submission are gated with `useRequireAccount()`.
-- 3-step wizard:
-  - Step 1: optional photo (`expo-image-picker`), title, category (`CATEGORIES`), and optional offer value (`Cena` where `0` = Gratis and empty = `null`, or `Zniżka (%)` saved as `discount_label`).
-  - Step 2: location on MapLibre DOM component (`DealsMap.tsx`), GPS centering (`Moja lokalizacja`), draggable pin, and store selection (`locations_near` RPC). Selecting a store locks the name/address fields; tapping/dragging away unlocks and clears them so the user must enter a real venue name.
-  - Step 3: validity duration (`Dzisiaj`, `Jutro`, custom number of days, or `Nie dotyczy` stored as `valid_until = null`), optional hint/description, summary card, and publication button with duplicate-submit protection and Polish error toasts.
-- Moderation & reporting: `submit_deal` enforces server-side profanity (`contains_profanity` against `profanity_words`) and storage object ownership checks before publishing (`moderation_status = 'approved'`); `report_deal` records per-user reports in `deal_reports` (`PRIMARY KEY (deal_id, user_id)`), setting `moderation_status = 'in_moderation'` (still visible on map) on the 1st report and `'needs_approval'` (hidden from map) once 3 distinct users report it.
-- Profanity check (`features/deals/validation/profanity.ts` & DB `contains_profanity`): whole-word Polish vulgarisms dictionary (with inflections, diacritics stripping, and basic leetspeak normalization) enforced on both client and database.
-- Supabase Storage: bucket `deal-images` stores user photos under `${userId}/${fileName}` (`deals.image_url` only accepts verified `deal-images` object paths owned by `auth.uid()`, never external URLs) with automatic cleanup on RPC failure.
+- Keep `AGENTS.md` accurate about features, setup, architecture and how to run the project. Update it in the same task when behavior changes, and never describe mocks or plans as done.
+- Don't duplicate volatile details (versions, script lists, file inventories); point to `package.json` and the source instead.
