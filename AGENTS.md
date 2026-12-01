@@ -36,7 +36,7 @@ cd apps/mobile && npx expo install --check  # verify SDK-compatible versions
 - CI (`.github/workflows/ci.yml`) runs formatting, lint, type checks and mobile tests on every PR and on pushes to `develop`, `test` and `main`. Supabase integration tests run separately in `.github/workflows/supabase-tests.yml` when migrations or related Supabase test/config/seed files change.
 - The pre-commit hook runs `lint-staged` (Prettier check on the staged files), `git diff --check --cached`, mobile tests, lint and typecheck. Don't skip it.
 - `npm run test:all` runs mobile and Supabase tests; the Supabase tests require local Supabase with seed data (`npm run supabase:start` and `npm run supabase:reset`).
-- Run format, lint and typecheck before calling a task done.
+- Run `npm run format` and `npm run typecheck` before calling a task done.
 
 ## Rules
 
