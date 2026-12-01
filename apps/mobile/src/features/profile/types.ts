@@ -53,10 +53,19 @@ export interface MySubmissionDto {
 }
 
 /**
- * Top-level DTO aggregating all profile view data.
+ * Top-level DTO with the profile card data. Submissions are loaded in pages
+ * by `MySubmissionsList` (see `MySubmissionsPageDto`).
  */
 export interface ProfileDto {
   user: UserProfileDto;
   stats: ProfileStatsDto;
-  submissions: MySubmissionDto[];
+}
+
+/**
+ * One page of "Moje zgłoszenia", newest first.
+ */
+export interface MySubmissionsPageDto {
+  items: MySubmissionDto[];
+  // `true` when older submissions exist after this page.
+  hasMore: boolean;
 }

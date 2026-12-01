@@ -3,6 +3,7 @@ import { supabase } from "@/lib/supabase";
 
 import type {
   MySubmissionDto,
+  MySubmissionsPageDto,
   ProfileDto,
   ProfileStatsDto,
   UserProfileDto,
@@ -46,17 +47,15 @@ const SUBMISSION_SELECT = `
   locations!deals_location_id_fkey ( name, address )
 `;
 
-// The newest live submissions only. The total count comes from the stats RPC.
-const SUBMISSIONS_LIMIT = 10;
-
-// Deals that are on the map: approved or flagged but still visible
-// (`in_moderation`, see `toSubmissionStatus`).
-const LIVE_MODERATION_STATUSES = ["approved", "in_moderation"] as const;
+// "Moje zgłoszenia" loads the history in pages of this size, newest first.
+// The total count comes from the stats RPC.
+export const SUBMISSIONS_PAGE_SIZE = 10;
 
 const LOAD_ERROR = "Nie udało się pobrać profilu. Sprawdź połączenie.";
 
 export interface IProfileService {
   getProfile(): Promise<ProfileDto>;
+  getSubmissionsPage(offset: number): Promise<MySubmissionsPageDto>;
 }
 
 /**
@@ -70,13 +69,18 @@ export class ProfileService implements IProfileService {
   async getProfile(): Promise<ProfileDto> {
     const userId = await getSignedInUserId();
 
-    const [user, stats, submissions] = await Promise.all([
-      fetchUser(userId),
-      fetchStats(),
-      fetchSubmissions(userId),
-    ]);
+    const [user, stats] = await Promise.all([fetchUser(userId), fetchStats()]);
 
-    return { user, stats, submissions };
+    return { user, stats };
+  }
+
+  /**
+   * One page of the user's own submissions in every status, newest first.
+   * `offset` is the number of submissions already loaded.
+   */
+  async getSubmissionsPage(offset: number): Promise<MySubmissionsPageDto> {
+    const userId = await getSignedInUserId();
+    return fetchSubmissionsPage(userId, offset);
   }
 }
 
@@ -129,16 +133,20 @@ async function fetchStats(): Promise<ProfileStatsDto> {
   };
 }
 
-async function fetchSubmissions(userId: string): Promise<MySubmissionDto[]> {
-  const now = new Date();
+async function fetchSubmissionsPage(
+  userId: string,
+  offset: number,
+): Promise<MySubmissionsPageDto> {
+  // `range` is inclusive, so this asks for one row more than a page. That row
+  // only tells whether an older page exists and is not returned.
   const { data, error } = await supabase
     .from("deals")
     .select(SUBMISSION_SELECT)
     .eq("created_by", userId)
-    .in("moderation_status", [...LIVE_MODERATION_STATUSES])
-    .or(`valid_until.is.null,valid_until.gt.${now.toISOString()}`)
     .order("created_at", { ascending: false })
-    .limit(SUBMISSIONS_LIMIT)
+    // Deals created in the same instant keep a stable order across pages.
+    .order("id", { ascending: false })
+    .range(offset, offset + SUBMISSIONS_PAGE_SIZE)
     // `locations` is a many-to-one foreign key, so PostgREST returns a single
     // object per deal. The generated types cannot infer that shape.
     .overrideTypes<SubmissionRow[], { merge: false }>();
@@ -151,20 +159,26 @@ async function fetchSubmissions(userId: string): Promise<MySubmissionDto[]> {
     throw new Error(LOAD_ERROR);
   }
 
-  return (data ?? []).map((row): MySubmissionDto => ({
-    id: row.id,
-    title: row.title,
-    storeName: row.locations?.name ?? "Nieznany sklep",
-    address: row.locations?.address ?? null,
-    category: row.category_id,
-    price: row.price,
-    oldPrice: row.old_price,
-    discountLabel: row.discount_label,
-    createdAt: row.created_at,
-    validUntil: row.valid_until,
-    status: toSubmissionStatus(row.moderation_status, row.valid_until, now),
-    confirmationsCount: row.confirmations,
-  }));
+  const now = new Date();
+  const rows = data ?? [];
+  const items = rows
+    .slice(0, SUBMISSIONS_PAGE_SIZE)
+    .map((row): MySubmissionDto => ({
+      id: row.id,
+      title: row.title,
+      storeName: row.locations?.name ?? "Nieznany sklep",
+      address: row.locations?.address ?? null,
+      category: row.category_id,
+      price: row.price,
+      oldPrice: row.old_price,
+      discountLabel: row.discount_label,
+      createdAt: row.created_at,
+      validUntil: row.valid_until,
+      status: toSubmissionStatus(row.moderation_status, row.valid_until, now),
+      confirmationsCount: row.confirmations,
+    }));
+
+  return { items, hasMore: rows.length > SUBMISSIONS_PAGE_SIZE };
 }
 
 export const profileService = new ProfileService();
