@@ -44,7 +44,7 @@ export function MySubmissionsList({
         card
         icon="pricetag-outline"
         title="Brak zgłoszeń"
-        message="Nie dodałeś jeszcze żadnych okazji. Znalazłeś dobrą promocję w okolicy? Podziel się nią z innymi użytkownikami!"
+        message="Nie masz teraz aktywnych okazji. Znalazłeś dobrą promocję w okolicy? Podziel się nią z innymi użytkownikami!"
       />
     );
   }

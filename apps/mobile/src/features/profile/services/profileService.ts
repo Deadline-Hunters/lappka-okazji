@@ -46,8 +46,12 @@ const SUBMISSION_SELECT = `
   locations!deals_location_id_fkey ( name, address )
 `;
 
-// The newest submissions only. The total count comes from the stats RPC.
-const SUBMISSIONS_LIMIT = 50;
+// The newest live submissions only. The total count comes from the stats RPC.
+const SUBMISSIONS_LIMIT = 10;
+
+// Deals that are on the map: approved or flagged but still visible
+// (`in_moderation`, see `toSubmissionStatus`).
+const LIVE_MODERATION_STATUSES = ["approved", "in_moderation"] as const;
 
 const LOAD_ERROR = "Nie udało się pobrać profilu. Sprawdź połączenie.";
 
@@ -126,10 +130,13 @@ async function fetchStats(): Promise<ProfileStatsDto> {
 }
 
 async function fetchSubmissions(userId: string): Promise<MySubmissionDto[]> {
+  const now = new Date();
   const { data, error } = await supabase
     .from("deals")
     .select(SUBMISSION_SELECT)
     .eq("created_by", userId)
+    .in("moderation_status", [...LIVE_MODERATION_STATUSES])
+    .or(`valid_until.is.null,valid_until.gt.${now.toISOString()}`)
     .order("created_at", { ascending: false })
     .limit(SUBMISSIONS_LIMIT)
     // `locations` is a many-to-one foreign key, so PostgREST returns a single
@@ -144,7 +151,6 @@ async function fetchSubmissions(userId: string): Promise<MySubmissionDto[]> {
     throw new Error(LOAD_ERROR);
   }
 
-  const now = new Date();
   return (data ?? []).map((row): MySubmissionDto => ({
     id: row.id,
     title: row.title,
