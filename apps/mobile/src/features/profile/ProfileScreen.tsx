@@ -1,3 +1,4 @@
+import { useCallback, useState } from "react";
 import { RefreshControl, ScrollView, StyleSheet, Text } from "react-native";
 
 import { Button } from "@/components/Button";
@@ -13,6 +14,12 @@ import { useProfile } from "./hooks/useProfile";
 
 function UserProfile() {
   const { profile, isLoading, error, refetch } = useProfile();
+  // Bumped by pull-to-refresh so "Moje zgłoszenia" reloads with the profile.
+  const [submissionsRefreshKey, setSubmissionsRefreshKey] = useState(0);
+  const refreshAll = useCallback(() => {
+    setSubmissionsRefreshKey((key) => key + 1);
+    refetch();
+  }, [refetch]);
   const submissionsCount = profile?.stats.submissionsCount;
   const sectionTitle =
     submissionsCount != null
@@ -48,7 +55,7 @@ function UserProfile() {
       refreshControl={
         <RefreshControl
           refreshing={isLoading}
-          onRefresh={refetch}
+          onRefresh={refreshAll}
           tintColor={colors.primary}
           colors={[colors.primary]}
         />
@@ -58,12 +65,7 @@ function UserProfile() {
       <UserProfileCard user={profile.user} stats={profile.stats} />
 
       <Text style={styles.sectionTitle}>{sectionTitle}</Text>
-      <MySubmissionsList
-        submissions={profile.submissions}
-        isLoading={false}
-        error={error}
-        onRetry={refetch}
-      />
+      <MySubmissionsList refreshKey={submissionsRefreshKey} />
 
       {/* Sign out button */}
       <LogoutButton />
