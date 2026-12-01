@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 
 import { Button } from "@/components/Button";
 import { Card } from "@/components/Card";
+import { Checkbox } from "@/components/Checkbox";
 import { TextField } from "@/components/TextField";
 import { supabase } from "@/lib/supabase";
 import { Alert } from "@/lib/alert";
@@ -9,22 +10,49 @@ import { Alert } from "@/lib/alert";
 import { authStyles } from "../authStyles";
 import { authErrorMessage } from "../authErrors";
 import { authTexts } from "../authTexts";
-import { isValidEmail, isValidPassword } from "../validation";
+import { isValidAge, isValidEmail, isValidPassword } from "../validation";
 
 export function RegisterForm({
   onRegistered,
 }: {
   onRegistered: (email: string) => void;
 }) {
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
+  const [age, setAge] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [termsAccepted, setTermsAccepted] = useState(false);
+  const [marketingEmailConsent, setMarketingEmailConsent] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const isSubmitting = useRef(false);
 
   async function handleRegister() {
+    if (!firstName.trim() || firstName.trim().length > 60) {
+      Alert.alert(
+        authTexts.alertTitles.checkData,
+        authTexts.validation.firstName,
+      );
+      return;
+    }
+    if (!lastName.trim() || lastName.trim().length > 60) {
+      Alert.alert(
+        authTexts.alertTitles.checkData,
+        authTexts.validation.lastName,
+      );
+      return;
+    }
+    if (!isValidAge(age)) {
+      Alert.alert(authTexts.alertTitles.checkData, authTexts.validation.age);
+      return;
+    }
     if (!isValidEmail(email)) {
       Alert.alert(authTexts.alertTitles.checkData, authTexts.validation.email);
+      return;
+    }
+    if (!termsAccepted) {
+      Alert.alert(authTexts.alertTitles.checkData, authTexts.validation.terms);
       return;
     }
     if (!isValidPassword(password)) {
@@ -49,6 +77,15 @@ export function RegisterForm({
       const { data, error } = await supabase.auth.signUp({
         email: email.trim(),
         password,
+        options: {
+          data: {
+            first_name: firstName.trim(),
+            last_name: lastName.trim(),
+            age: Number(age.trim()),
+            terms_accepted: termsAccepted,
+            marketing_email_consent: marketingEmailConsent,
+          },
+        },
       });
       if (error) throw error;
       if (data.session) {
@@ -73,6 +110,29 @@ export function RegisterForm({
 
   return (
     <Card elevation="sm" bordered={false} style={authStyles.formCard}>
+      <TextField
+        label={authTexts.fields.firstName}
+        autoCapitalize="words"
+        autoComplete="given-name"
+        maxLength={60}
+        value={firstName}
+        onChangeText={setFirstName}
+      />
+      <TextField
+        label={authTexts.fields.lastName}
+        autoCapitalize="words"
+        autoComplete="family-name"
+        maxLength={60}
+        value={lastName}
+        onChangeText={setLastName}
+      />
+      <TextField
+        label={authTexts.fields.age}
+        keyboardType="number-pad"
+        maxLength={3}
+        value={age}
+        onChangeText={setAge}
+      />
       <TextField
         label={authTexts.fields.email}
         icon="at-outline"
@@ -102,6 +162,16 @@ export function RegisterForm({
         autoComplete="new-password"
         value={confirmPassword}
         onChangeText={setConfirmPassword}
+      />
+      <Checkbox
+        checked={termsAccepted}
+        onChange={setTermsAccepted}
+        label="Akceptuję Regulamin i Politykę prywatności Łappki Okazji."
+      />
+      <Checkbox
+        checked={marketingEmailConsent}
+        onChange={setMarketingEmailConsent}
+        label="Chcę otrzymywać oferty promocyjne na podany adres e-mail (opcjonalnie)."
       />
 
       <Button

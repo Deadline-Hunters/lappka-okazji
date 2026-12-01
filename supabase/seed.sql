@@ -40,7 +40,7 @@ insert into auth.users (
     crypt('password', gen_salt('bf')),
     now(),
     '{"provider":"email","providers":["email"]}'::jsonb,
-    '{"first_name":"Kamil","last_name":"Kowalski","username":"Kamil_PK"}'::jsonb,
+    '{"first_name":"Kamil","last_name":"Kowalski","age":24,"terms_accepted":true,"marketing_email_consent":false,"username":"Kamil_PK"}'::jsonb,
     '2025-01-15T10:00:00Z',
     now(),
     '',
@@ -57,7 +57,7 @@ insert into auth.users (
     crypt('password', gen_salt('bf')),
     now(),
     '{"provider":"email","providers":["email"]}'::jsonb,
-    '{"first_name":"Anna","last_name":"Nowak","username":"ania_nowak"}'::jsonb,
+    '{"first_name":"Anna","last_name":"Nowak","age":27,"terms_accepted":true,"marketing_email_consent":false,"username":"ania_nowak"}'::jsonb,
     '2025-02-03T09:30:00Z',
     now(),
     '',
@@ -74,7 +74,7 @@ insert into auth.users (
     crypt('password', gen_salt('bf')),
     now(),
     '{"provider":"email","providers":["email"]}'::jsonb,
-    '{"first_name":"Piotr","last_name":"Wiśniewski","username":"piotr_w"}'::jsonb,
+    '{"first_name":"Piotr","last_name":"Wiśniewski","age":30,"terms_accepted":true,"marketing_email_consent":false,"username":"piotr_w"}'::jsonb,
     '2025-03-21T14:15:00Z',
     now(),
     '',
@@ -91,7 +91,7 @@ insert into auth.users (
     crypt('password', gen_salt('bf')),
     now(),
     '{"provider":"email","providers":["email"]}'::jsonb,
-    '{"first_name":"Zofia","last_name":"Lewandowska","username":"zofia_l"}'::jsonb,
+    '{"first_name":"Zofia","last_name":"Lewandowska","age":23,"terms_accepted":true,"marketing_email_consent":false,"username":"zofia_l"}'::jsonb,
     '2025-04-08T18:45:00Z',
     now(),
     '',
@@ -168,11 +168,18 @@ insert into auth.identities (
   )
 on conflict (provider_id, provider) do nothing;
 
-insert into public.profiles (id) values
-  ('11111111-1111-1111-1111-111111111111'),
-  ('11111111-1111-1111-1111-111111111112'),
-  ('11111111-1111-1111-1111-111111111113'),
-  ('11111111-1111-1111-1111-111111111114')
+insert into public.profiles (
+  id,
+  age,
+  terms_accepted,
+  terms_accepted_at,
+  marketing_email_consent,
+  marketing_email_consent_at
+) values
+  ('11111111-1111-1111-1111-111111111111', 24, true, now(), false, null),
+  ('11111111-1111-1111-1111-111111111112', 27, true, now(), false, null),
+  ('11111111-1111-1111-1111-111111111113', 30, true, now(), false, null),
+  ('11111111-1111-1111-1111-111111111114', 23, true, now(), false, null)
 on conflict (id) do nothing;
 
 update public.profiles p

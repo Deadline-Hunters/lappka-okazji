@@ -365,33 +365,48 @@ export type Database = {
       };
       profiles: {
         Row: {
+          age: number | null;
           created_at: string;
           first_name: string | null;
           id: string;
           is_verified: boolean;
           lappsy_balance: number;
           last_name: string | null;
+          marketing_email_consent: boolean;
+          marketing_email_consent_at: string | null;
+          terms_accepted: boolean;
+          terms_accepted_at: string | null;
           updated_at: string;
           username: string | null;
         };
         ComputedFields: never;
         Insert: {
+          age?: number | null;
           created_at?: string;
           first_name?: string | null;
           id: string;
           is_verified?: boolean;
           lappsy_balance?: number;
           last_name?: string | null;
+          marketing_email_consent?: boolean;
+          marketing_email_consent_at?: string | null;
+          terms_accepted?: boolean;
+          terms_accepted_at?: string | null;
           updated_at?: string;
           username?: string | null;
         };
         Update: {
+          age?: number | null;
           created_at?: string;
           first_name?: string | null;
           id?: string;
           is_verified?: boolean;
           lappsy_balance?: number;
           last_name?: string | null;
+          marketing_email_consent?: boolean;
+          marketing_email_consent_at?: string | null;
+          terms_accepted?: boolean;
+          terms_accepted_at?: string | null;
           updated_at?: string;
           username?: string | null;
         };
