@@ -5,6 +5,7 @@ import { Card } from "@/components/Card";
 import { colors, radius, spacing } from "@/theme";
 
 import type { ProfileStatsDto, UserProfileDto } from "../types";
+import { formatMemberSince } from "../utils/formatters";
 import { ProfileStats } from "./ProfileStats";
 
 interface Props {
@@ -14,7 +15,9 @@ interface Props {
 
 export function UserProfileCard({ user, stats }: Props) {
   // The card shows the public username only. First name, last name and email
-  // are personal data, starred in `PersonalDataCard` until the password check.
+  // are personal data and are not loaded with the profile.
+  const memberSince = formatMemberSince(user.createdAt);
+
   return (
     <Card style={styles.card}>
       {/* Decorative pastel glow at the top-left of the card */}
@@ -36,6 +39,9 @@ export function UserProfileCard({ user, stats }: Props) {
               </View>
             )}
           </View>
+          {memberSince && (
+            <Text style={styles.username}>Na Łappce od {memberSince}</Text>
+          )}
         </View>
       </View>
 
