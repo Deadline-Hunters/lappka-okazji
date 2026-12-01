@@ -96,7 +96,9 @@ grant all on table public.personal_data_reveal_attempts to postgres, service_rol
 -- status:
 --   'ok'                 the password is correct, real values returned
 --   'invalid_password'   wrong password (counted towards the limit)
---   'too_many_attempts'  5 wrong passwords in the last 15 minutes
+--   'too_many_attempts'  5 wrong passwords in the last 15 minutes, returned
+--                        on the 5th wrong password itself and on every call
+--                        after it until the window passes
 --
 -- A wrong password returns a status instead of raising, so the failed attempt
 -- is committed and counts towards the limit.
@@ -153,6 +155,10 @@ begin
   then
     insert into public.personal_data_reveal_attempts (user_id, succeeded)
     values (v_user_id, false);
+    if v_failures + 1 >= 5 then
+      return query select 'too_many_attempts'::text, null::text, null::text, null::text;
+      return;
+    end if;
     return query select 'invalid_password'::text, null::text, null::text, null::text;
     return;
   end if;

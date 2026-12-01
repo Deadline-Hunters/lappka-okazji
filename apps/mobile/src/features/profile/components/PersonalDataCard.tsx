@@ -36,8 +36,13 @@ export function PersonalDataCard() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [isChecking, setIsChecking] = useState(false);
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Bumped by every hide() and submit, so a password check that is still in
+  // flight when the user cancels, leaves the screen or backgrounds the app
+  // cannot reveal the data after it resolves.
+  const attempt = useRef(0);
 
   const hide = useCallback(() => {
+    attempt.current += 1;
     if (hideTimer.current) {
       clearTimeout(hideTimer.current);
       hideTimer.current = null;
@@ -45,6 +50,7 @@ export function PersonalDataCard() {
     setRevealed(null);
     setPassword("");
     setPasswordError(null);
+    setIsChecking(false);
     setMode("masked");
   }, []);
 
@@ -88,10 +94,14 @@ export function PersonalDataCard() {
       return;
     }
 
+    const current = ++attempt.current;
     setIsChecking(true);
     setPasswordError(null);
     try {
       const result = await revealPersonalData(password);
+      if (current !== attempt.current) {
+        return;
+      }
       if (result.status === "ok") {
         setRevealed(result.data);
         setMode("revealed");
@@ -104,6 +114,9 @@ export function PersonalDataCard() {
         );
       }
     } catch (error) {
+      if (current !== attempt.current) {
+        return;
+      }
       setPasswordError(
         error instanceof Error
           ? error.message
@@ -112,7 +125,9 @@ export function PersonalDataCard() {
     } finally {
       // The password is never kept after a check, whatever the result.
       setPassword("");
-      setIsChecking(false);
+      if (current === attempt.current) {
+        setIsChecking(false);
+      }
     }
   };
 
@@ -166,6 +181,7 @@ export function PersonalDataCard() {
             hint="aby zobaczyć dane"
             icon="lock-closed-outline"
             secureTextEntry
+            autoCapitalize="none"
             autoComplete="current-password"
             textContentType="password"
             autoFocus
@@ -184,6 +200,7 @@ export function PersonalDataCard() {
               label="Anuluj"
               variant="secondary"
               size="sm"
+              disabled={isChecking}
               onPress={hide}
             />
             <Button
