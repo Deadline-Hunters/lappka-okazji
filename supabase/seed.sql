@@ -170,16 +170,19 @@ on conflict (provider_id, provider) do nothing;
 
 insert into public.profiles (
   id,
+  first_name,
+  last_name,
+  username,
   age,
   terms_accepted,
   terms_accepted_at,
   marketing_email_consent,
   marketing_email_consent_at
 ) values
-  ('11111111-1111-1111-1111-111111111111', 24, true, now(), false, null),
-  ('11111111-1111-1111-1111-111111111112', 27, true, now(), false, null),
-  ('11111111-1111-1111-1111-111111111113', 30, true, now(), false, null),
-  ('11111111-1111-1111-1111-111111111114', 23, true, now(), false, null)
+  ('11111111-1111-1111-1111-111111111111', 'Kamil', 'Kowalski', 'Kamil_PK', 24, true, now(), false, null),
+  ('11111111-1111-1111-1111-111111111112', 'Anna', 'Nowak', 'ania_nowak', 27, true, now(), false, null),
+  ('11111111-1111-1111-1111-111111111113', 'Piotr', 'Wiśniewski', 'piotr_w', 30, true, now(), false, null),
+  ('11111111-1111-1111-1111-111111111114', 'Zofia', 'Lewandowska', 'zofia_l', 23, true, now(), false, null)
 on conflict (id) do nothing;
 
 update public.profiles p
