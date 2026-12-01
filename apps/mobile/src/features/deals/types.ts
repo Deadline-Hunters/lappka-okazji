@@ -24,7 +24,7 @@ export type Deal = {
   address: string;
   category: DealCategory;
   location: LatLng;
-  price: number;
+  price?: number;
   oldPrice?: number;
   validUntil: string;
   createdAt: string;
@@ -34,6 +34,7 @@ export type Deal = {
   // Additional fields for rich presentation (from Figma KAN-12)
   badgeText?: string;
   couponCode?: string;
+  imageUrl?: string;
 };
 
 export const CATEGORIES: Record<
@@ -57,7 +58,7 @@ export function isFresh(deal: Deal, now = Date.now()) {
 }
 
 export function discountPercent(deal: Deal) {
-  if (!deal.oldPrice || deal.oldPrice <= deal.price) {
+  if (deal.price == null || !deal.oldPrice || deal.oldPrice <= deal.price) {
     return null;
   }
 

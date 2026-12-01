@@ -145,6 +145,7 @@ Helpers:
 - **Windows line endings:** with `core.autocrlf=true`, files are checked out with CRLF, and Prettier (which expects LF) flags them. The hook then rejects files you edited. Run `npm run format`, or `npx prettier --write <files>`, before committing. To check without rewriting, use `npx prettier --check --end-of-line auto .`.
 - **Several clones on one machine:** Metro's cache is shared between clones. If the map fails with `Unable to resolve "../<other-clone>/…/DealsMap.tsx"`, restart with `cd apps/mobile && npx expo start --clear`. `npm run mobile -- --clear` does not forward the flag.
 - **Expo Go can't connect:** turn off your VPN or try `npx expo start --tunnel`.
+- **Optional deal prices (`null` / `undefined` vs `0`):** in `public.deals`, `price` is nullable (`null` = price not specified, e.g. `-30%` or `2+1`; `0` = `"Gratis"`). Always guard with `price != null` before relational comparisons (`>`, `<`, `<=`, `>=`) or `"Gratis"` fallbacks: in JS, `undefined > 0` evaluates to `false` (so an unguarded `price > 0 ? formatPrice(price) : "Gratis"` wrongly labels missing prices as `"Gratis"` — e.g. update `DealDetailsScreen` `handleShare` when connecting it to Supabase), while `null` coerces to `0` (`null >= 0` and `null <= oldPrice` are `true`, which would miscalculate discounts as `100%`). Prefer `PriceTag` or explicit `price === 0` / `price != null` checks.
 
 ## Git
 
