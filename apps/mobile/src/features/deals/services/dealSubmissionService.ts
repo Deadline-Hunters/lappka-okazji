@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 
 import type { Database } from "@/lib/database.types";
 import { DEFAULT_CENTER, distanceInMeters, type LatLng } from "@/lib/geo";
@@ -10,11 +10,14 @@ import {
   type DealFormData,
 } from "../validation/dealFormValidation";
 import { PROFANITY_ERROR_MESSAGE } from "../validation/profanity";
+import { parsePostgisPoint } from "./postgisPoint";
 
 const MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
-const DEALS_FETCH_RADIUS_METERS = 20_000;
+export const DEALS_FETCH_RADIUS_METERS = 20_000;
 const DEALS_FETCH_LIMIT = 500;
 const MIN_REFETCH_DISTANCE_METERS = 300;
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // DealPreviewCard expects a valid ISO string for `validUntil`; DB stores real `null` for "Nie dotyczy".
 const NO_EXPIRATION_FALLBACK_ISO = new Date(
   2099,
@@ -28,6 +31,43 @@ const NO_EXPIRATION_FALLBACK_ISO = new Date(
 
 type DealsNearRow =
   Database["public"]["Functions"]["deals_near"]["Returns"][number];
+type DealRow = Database["public"]["Tables"]["deals"]["Row"];
+type LocationRow = Database["public"]["Tables"]["locations"]["Row"];
+type DealByIdRow = Pick<
+  DealRow,
+  | "id"
+  | "title"
+  | "description"
+  | "category_id"
+  | "price"
+  | "old_price"
+  | "discount_label"
+  | "coupon_code"
+  | "image_url"
+  | "valid_until"
+  | "created_at"
+  | "confirmations"
+  | "denials"
+> & {
+  locations: Pick<LocationRow, "name" | "address" | "location"> | null;
+};
+
+const DEAL_BY_ID_SELECT = `
+  id,
+  title,
+  description,
+  category_id,
+  price,
+  old_price,
+  discount_label,
+  coupon_code,
+  image_url,
+  valid_until,
+  created_at,
+  confirmations,
+  denials,
+  locations!deals_location_id_fkey ( name, address, location )
+`;
 
 export type SubmitDealResult = {
   dealId: string;
@@ -173,24 +213,60 @@ export async function fetchApprovedDeals(
   const fetchEpoch = storeEpoch;
   inFlightTarget = center;
 
+  if (!hasLoadedFromDb && (!liveState.isLoading || liveState.error !== null)) {
+    liveState = {
+      ...liveState,
+      isLoading: true,
+      error: null,
+    };
+    notifyDealsListeners();
+  }
+
   const request = (async () => {
-    const { data, error } = await supabase.rpc("deals_near", {
-      p_latitude: center.latitude,
-      p_longitude: center.longitude,
-      p_radius_m: DEALS_FETCH_RADIUS_METERS,
-      p_include_expired: false,
-      p_limit: DEALS_FETCH_LIMIT,
-    });
+    try {
+      const { data, error } = await supabase.rpc("deals_near", {
+        p_latitude: center.latitude,
+        p_longitude: center.longitude,
+        p_radius_m: DEALS_FETCH_RADIUS_METERS,
+        p_include_expired: false,
+        p_limit: DEALS_FETCH_LIMIT,
+      });
 
-    if (fetchEpoch !== storeEpoch) {
+      if (fetchEpoch !== storeEpoch) {
+        return liveState.deals;
+      }
+
+      if (error) {
+        console.error(
+          "[dealSubmissionService] Failed to fetch deals_near:",
+          error,
+        );
+        liveState = {
+          deals: hasLoadedFromDb ? liveState.deals : mergeDealsWithSession([]),
+          isLoading: false,
+          error:
+            "Nie udało się pobrać okazji z okolicy. Sprawdź połączenie i spróbuj ponownie.",
+        };
+        notifyDealsListeners();
+        return liveState.deals;
+      }
+
+      hasLoadedFromDb = true;
+      lastFetchedCenter = center;
+      const dbDeals = (data ?? []).map(mapDealsNearRow);
+      liveState = {
+        deals: mergeDealsWithSession(dbDeals),
+        isLoading: false,
+        error: null,
+      };
+      notifyDealsListeners();
       return liveState.deals;
-    }
+    } catch (err) {
+      if (fetchEpoch !== storeEpoch) {
+        return liveState.deals;
+      }
 
-    if (error) {
-      console.warn(
-        "[dealSubmissionService] Failed to fetch deals_near:",
-        error,
-      );
+      console.error("[dealSubmissionService] Failed to fetch deals_near:", err);
       liveState = {
         deals: hasLoadedFromDb ? liveState.deals : mergeDealsWithSession([]),
         isLoading: false,
@@ -200,17 +276,6 @@ export async function fetchApprovedDeals(
       notifyDealsListeners();
       return liveState.deals;
     }
-
-    hasLoadedFromDb = true;
-    lastFetchedCenter = center;
-    const dbDeals = (data ?? []).map(mapDealsNearRow);
-    liveState = {
-      deals: mergeDealsWithSession(dbDeals),
-      isLoading: false,
-      error: null,
-    };
-    notifyDealsListeners();
-    return liveState.deals;
   })();
 
   inFlightFetch = request;
@@ -242,9 +307,10 @@ export function useLiveDeals(center?: LatLng | null) {
   }, [lat, lng]);
 
   const refreshDeals = useCallback(
-    async (overrideCenter?: LatLng | null) => {
+    async (overrideCenter?: LatLng | null): Promise<boolean> => {
       const target = overrideCenter ?? { latitude: lat, longitude: lng };
-      return fetchApprovedDeals(target, { force: true });
+      await fetchApprovedDeals(target, { force: true });
+      return getLiveDealsState().error === null;
     },
     [lat, lng],
   );
@@ -254,6 +320,147 @@ export function useLiveDeals(center?: LatLng | null) {
     isLoading: state.isLoading,
     error: state.error,
     refreshDeals,
+  };
+}
+
+/**
+ * Fetches a single deal by ID from Supabase (used when opening details directly
+ * or when the deal is outside the cached list).
+ */
+export async function fetchDealById(dealId: string): Promise<Deal | null> {
+  if (!UUID_REGEX.test(dealId)) {
+    return null;
+  }
+
+  const { data, error } = await supabase
+    .from("deals")
+    .select(DEAL_BY_ID_SELECT)
+    .eq("id", dealId)
+    .maybeSingle()
+    .overrideTypes<DealByIdRow, { merge: false }>();
+
+  if (error) {
+    console.error("[dealSubmissionService] Failed to fetch deal by id:", error);
+    throw new Error(
+      "Nie udało się pobrać szczegółów okazji. Sprawdź połączenie i spróbuj ponownie.",
+    );
+  }
+
+  if (!data || !data.locations) {
+    return null;
+  }
+
+  const coords = parsePostgisPoint(data.locations.location);
+  if (!coords) {
+    console.error(
+      "[dealSubmissionService] Failed to parse deal location:",
+      data.id,
+    );
+    return null;
+  }
+
+  return {
+    id: data.id,
+    title: data.title,
+    description: data.description ?? undefined,
+    storeName: data.locations.name,
+    address: data.locations.address ?? "",
+    category: toDealCategory(data.category_id),
+    location: coords,
+    // `null` in DB means no price was specified; PriceTag checks `price != null` and shows `0` as "Gratis".
+    price: data.price ?? undefined,
+    oldPrice: data.old_price ?? undefined,
+    badgeText: data.discount_label ?? undefined,
+    couponCode: data.coupon_code ?? undefined,
+    imageUrl: resolveDealImageUrl(data.image_url),
+    validUntil: data.valid_until || NO_EXPIRATION_FALLBACK_ISO,
+    createdAt: data.created_at,
+    confirmations: data.confirmations,
+    denials: data.denials,
+  };
+}
+
+type DealByIdState = {
+  deal: Deal | null;
+  isLoading: boolean;
+  error: string | null;
+};
+
+/**
+ * Returns a single deal by ID, reading from the live cache immediately when
+ * available and falling back to a direct Supabase query.
+ */
+export function useDealById(dealId: string | undefined) {
+  const liveDealsState = useSyncExternalStore(
+    subscribeDeals,
+    getLiveDealsState,
+    getLiveDealsState,
+  );
+  const cachedDeal = dealId
+    ? (liveDealsState.deals.find((item) => item.id === dealId) ?? null)
+    : null;
+
+  const [remoteState, setRemoteState] = useState<DealByIdState>({
+    deal: null,
+    isLoading: Boolean(dealId && !cachedDeal),
+    error: null,
+  });
+  const [reloadKey, setReloadKey] = useState(0);
+
+  const reload = useCallback(() => {
+    setReloadKey((prev) => prev + 1);
+  }, []);
+
+  useEffect(() => {
+    if (!dealId || cachedDeal) {
+      return;
+    }
+
+    let active = true;
+    setRemoteState({ deal: null, isLoading: true, error: null });
+
+    fetchDealById(dealId)
+      .then((deal) => {
+        if (!active) return;
+        setRemoteState({ deal, isLoading: false, error: null });
+      })
+      .catch((err) => {
+        if (!active) return;
+        const message =
+          err instanceof Error
+            ? err.message
+            : "Nie udało się pobrać szczegółów okazji.";
+        setRemoteState({ deal: null, isLoading: false, error: message });
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [dealId, cachedDeal, reloadKey]);
+
+  if (cachedDeal) {
+    return {
+      deal: cachedDeal,
+      isLoading: false,
+      error: null,
+      reload,
+    };
+  }
+
+  if (!dealId) {
+    return {
+      deal: null,
+      isLoading: false,
+      error: null,
+      reload,
+    };
+  }
+
+  return {
+    deal: remoteState.deal,
+    isLoading: remoteState.isLoading,
+    error: remoteState.error,
+    reload,
   };
 }
 

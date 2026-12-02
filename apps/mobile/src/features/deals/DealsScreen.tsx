@@ -1,24 +1,41 @@
 import { router } from "expo-router";
-import { useMemo, useState } from "react";
-import { FlatList, StyleSheet, View } from "react-native";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  AppState,
+  FlatList,
+  RefreshControl,
+  StyleSheet,
+  View,
+} from "react-native";
 
 import { Button } from "@/components/Button";
 import { EmptyState } from "@/components/EmptyState";
 import { FilterChips } from "@/components/FilterChips";
 import { LoadingState } from "@/components/LoadingState";
 import { SearchBar } from "@/components/SearchBar";
+import { Toast } from "@/components/Toast";
 import { useUserLocation } from "@/features/map/useUserLocation";
 import { Alert } from "@/lib/alert";
 import { useRequireAccount } from "@/lib/auth-session";
-import { DEFAULT_CENTER, distanceInMeters } from "@/lib/geo";
+import { DEFAULT_CENTER, distanceInMeters, type LatLng } from "@/lib/geo";
 import { colors, radius, shadows, spacing } from "@/theme";
 
 import { DealCard } from "./components/DealCard";
 import { DealsLocationBanner } from "./components/DealsLocationBanner";
 import { useDealsInteraction } from "./deals-interaction";
 import { matchesDealSearch } from "./search";
-import { useLiveDeals } from "./services/dealSubmissionService";
+import {
+  DEALS_FETCH_RADIUS_METERS,
+  useLiveDeals,
+} from "./services/dealSubmissionService";
 import { DEAL_SORT_OPTIONS, type Deal, type DealSortOption } from "./types";
+
+const BACKGROUND_REFRESH_DELAY_MS = 5 * 60 * 1000;
+
+type ToastState = {
+  id: number;
+  message: string;
+};
 
 export function DealsScreen() {
   const requireAccount = useRequireAccount();
@@ -26,10 +43,53 @@ export function DealsScreen() {
   const [searchQuery, setSearchQuery] = useState("");
   const [sortBy, setSortBy] = useState<DealSortOption>("closest");
   const [refreshing, setRefreshing] = useState(false);
+  const [toast, setToast] = useState<ToastState | null>(null);
   const { deals, isLoading, error, refreshDeals } = useLiveDeals(location);
   const { bookmarkedIds, toggleBookmark, votes } = useDealsInteraction();
 
+  const toastId = useRef(0);
+  const backgroundedAt = useRef<number | null>(null);
+
   const referenceLocation = location ?? DEFAULT_CENTER;
+
+  const showToast = useCallback((message: string) => {
+    toastId.current += 1;
+    setToast({ id: toastId.current, message });
+  }, []);
+
+  const hideToast = useCallback(() => setToast(null), []);
+
+  const refreshDealsWithFeedback = useCallback(
+    async (target: LatLng) => {
+      const ok = await refreshDeals(target);
+      if (!ok) {
+        showToast("Nie udało się odświeżyć okazji");
+      }
+    },
+    [refreshDeals, showToast],
+  );
+
+  // Refresh stale data when the app has been in the background for a while.
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (nextState) => {
+      if (nextState !== "active") {
+        backgroundedAt.current ??= Date.now();
+        return;
+      }
+
+      const leftAt = backgroundedAt.current;
+      backgroundedAt.current = null;
+
+      if (
+        leftAt !== null &&
+        Date.now() - leftAt >= BACKGROUND_REFRESH_DELAY_MS
+      ) {
+        void refreshDealsWithFeedback(referenceLocation);
+      }
+    });
+
+    return () => subscription.remove();
+  }, [referenceLocation, refreshDealsWithFeedback]);
 
   const filteredAndSortedDeals = useMemo(() => {
     const result = deals.filter((deal) => matchesDealSearch(deal, searchQuery));
@@ -72,15 +132,17 @@ export function DealsScreen() {
     });
   }, [deals, searchQuery, sortBy, referenceLocation, bookmarkedIds]);
 
-  const handleRefresh = async () => {
+  const handleRefresh = useCallback(async () => {
     setRefreshing(true);
     try {
       const freshLocation = await refresh();
-      await refreshDeals(freshLocation ?? location ?? DEFAULT_CENTER);
+      await refreshDealsWithFeedback(
+        freshLocation ?? location ?? DEFAULT_CENTER,
+      );
     } finally {
       setRefreshing(false);
     }
-  };
+  }, [location, refresh, refreshDealsWithFeedback]);
 
   const handleBookmarkToggle = (dealId: string) => {
     if (!requireAccount()) {
@@ -132,11 +194,15 @@ export function DealsScreen() {
           </View>
         )}
         ListHeaderComponent={
-          !isLoading && !error ? (
+          !isLoading && !(error && deals.length === 0) ? (
             <View style={styles.bannerWrapper}>
               <DealsLocationBanner
-                city=""
-                radiusMeters={500}
+                city={
+                  location
+                    ? "Okazje w Twojej okolicy"
+                    : "Kraków (domyślna lokalizacja)"
+                }
+                radiusMeters={DEALS_FETCH_RADIUS_METERS}
                 dealsCount={filteredAndSortedDeals.length}
               />
             </View>
@@ -174,11 +240,23 @@ export function DealsScreen() {
           )
         }
         contentContainerStyle={styles.listContent}
-        refreshing={refreshing}
-        onRefresh={handleRefresh}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={handleRefresh}
+            tintColor={colors.primary}
+            colors={[colors.primary]}
+          />
+        }
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         showsVerticalScrollIndicator={false}
+      />
+
+      <Toast
+        key={toast?.id ?? "toast"}
+        message={toast?.message ?? null}
+        onHide={hideToast}
       />
 
       <View style={styles.fabContainer}>
