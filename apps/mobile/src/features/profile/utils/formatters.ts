@@ -137,14 +137,45 @@ export function formatRelativeTime(isoDate: string): string {
   return `${dayStr}.${monthStr}.${date.getFullYear()}`;
 }
 
+const MONTHS_GENITIVE = [
+  "stycznia",
+  "lutego",
+  "marca",
+  "kwietnia",
+  "maja",
+  "czerwca",
+  "lipca",
+  "sierpnia",
+  "września",
+  "października",
+  "listopada",
+  "grudnia",
+];
+
+/**
+ * Formats the account creation date as "1 grudnia 2026".
+ * Returns `null` when the date is missing or invalid.
+ */
+export function formatMemberSince(isoDate?: string): string | null {
+  if (!isoDate) {
+    return null;
+  }
+  const date = new Date(isoDate);
+  if (Number.isNaN(date.getTime())) {
+    return null;
+  }
+  return `${date.getDate()} ${MONTHS_GENITIVE[date.getMonth()]} ${date.getFullYear()}`;
+}
+
 /**
  * Calculates discount percentage based on current price and old price.
  */
 export function calculateDiscountPercent(
-  price: number,
+  price: number | null,
   oldPrice?: number | null,
 ): number | null {
-  if (!oldPrice || oldPrice <= price) {
+  // `null` coerces to 0 in comparisons, which would show a 100% discount.
+  if (price == null || !oldPrice || oldPrice <= price) {
     return null;
   }
   return Math.round((1 - price / oldPrice) * 100);

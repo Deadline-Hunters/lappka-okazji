@@ -350,6 +350,28 @@ export type Database = {
         };
         Relationships: [];
       };
+      personal_data_reveal_attempts: {
+        Row: {
+          attempted_at: string;
+          id: number;
+          succeeded: boolean;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          attempted_at?: string;
+          id?: never;
+          succeeded: boolean;
+          user_id: string;
+        };
+        Update: {
+          attempted_at?: string;
+          id?: never;
+          succeeded?: boolean;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
       profanity_words: {
         Row: {
           word: string;
@@ -451,6 +473,14 @@ export type Database = {
           valid_until: string;
         }[];
       };
+      get_my_personal_data_masked: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          email: string;
+          first_name: string;
+          last_name: string;
+        }[];
+      };
       get_my_profile_stats: {
         Args: Record<PropertyKey, never>;
         Returns: {
@@ -478,6 +508,15 @@ export type Database = {
       report_deal: {
         Args: { p_deal_id: string; p_reason?: string };
         Returns: Database["public"]["Enums"]["moderation_status"];
+      };
+      reveal_my_personal_data: {
+        Args: { p_password: string };
+        Returns: {
+          email: string;
+          first_name: string;
+          last_name: string;
+          status: string;
+        }[];
       };
       submit_deal: {
         Args: {
