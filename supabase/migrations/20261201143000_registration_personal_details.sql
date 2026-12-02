@@ -2,10 +2,14 @@ ALTER TABLE public.profiles
   ADD COLUMN age smallint,
   ADD COLUMN marketing_email_consent boolean NOT NULL DEFAULT false,
   ADD COLUMN marketing_email_consent_at timestamp with time zone,
+  ADD COLUMN terms_accepted boolean NOT NULL DEFAULT false,
+  ADD COLUMN terms_accepted_at timestamp with time zone,
   ADD CONSTRAINT profiles_age_check
     CHECK (age IS NULL OR age BETWEEN 1 AND 120),
   ADD CONSTRAINT profiles_marketing_email_consent_timestamp_check
-    CHECK (marketing_email_consent = (marketing_email_consent_at IS NOT NULL));
+    CHECK (marketing_email_consent = (marketing_email_consent_at IS NOT NULL)),
+  ADD CONSTRAINT profiles_terms_accepted_timestamp_check
+    CHECK (terms_accepted = (terms_accepted_at IS NOT NULL));
 
 CREATE OR REPLACE FUNCTION public.require_profile_registration_details()
   RETURNS trigger
@@ -21,10 +25,10 @@ BEGIN
       USING ERRCODE = '22023';
   END IF;
 
-  IF new.marketing_email_consent IS DISTINCT FROM true
-    OR new.marketing_email_consent_at IS NULL
+  IF new.terms_accepted IS DISTINCT FROM true
+    OR new.terms_accepted_at IS NULL
   THEN
-    RAISE EXCEPTION 'Marketing email consent is required'
+    RAISE EXCEPTION 'Terms acceptance is required'
       USING ERRCODE = '22023';
   END IF;
 
@@ -50,6 +54,7 @@ DECLARE
   first_name text;
   last_name text;
   age_value smallint;
+  marketing_consent boolean;
   requested_username text;
   candidate_username text;
   username_bits bit(130);
@@ -61,15 +66,17 @@ BEGIN
   IF jsonb_typeof(metadata -> 'first_name') IS DISTINCT FROM 'string'
     OR jsonb_typeof(metadata -> 'last_name') IS DISTINCT FROM 'string'
     OR jsonb_typeof(metadata -> 'age') IS DISTINCT FROM 'number'
-    OR jsonb_typeof(metadata -> 'marketing_email_consent') IS DISTINCT FROM 'boolean'
+    OR jsonb_typeof(metadata -> 'terms_accepted') IS DISTINCT FROM 'boolean'
+    OR (metadata ? 'marketing_email_consent'
+      AND jsonb_typeof(metadata -> 'marketing_email_consent') IS DISTINCT FROM 'boolean')
     OR (metadata ? 'username' AND jsonb_typeof(metadata -> 'username') NOT IN ('string', 'null'))
   THEN
     RAISE EXCEPTION 'Required profile metadata is missing or invalid'
       USING ERRCODE = '22023';
   END IF;
 
-  IF metadata ->> 'marketing_email_consent' <> 'true' THEN
-    RAISE EXCEPTION 'Marketing email consent is required'
+  IF metadata ->> 'terms_accepted' <> 'true' THEN
+    RAISE EXCEPTION 'Terms acceptance is required'
       USING ERRCODE = '22023';
   END IF;
 
@@ -90,6 +97,7 @@ BEGIN
       USING ERRCODE = '22023';
   END IF;
 
+  marketing_consent := coalesce((metadata ->> 'marketing_email_consent')::boolean, false);
   requested_username := nullif(btrim(metadata ->> 'username'), '');
 
   IF requested_username IS NOT NULL THEN
@@ -99,6 +107,8 @@ BEGIN
       last_name,
       username,
       age,
+      terms_accepted,
+      terms_accepted_at,
       marketing_email_consent,
       marketing_email_consent_at
     )
@@ -109,7 +119,9 @@ BEGIN
       requested_username,
       age_value,
       true,
-      now()
+      now(),
+      marketing_consent,
+      CASE WHEN marketing_consent THEN now() END
     );
     RETURN new;
   END IF;
@@ -128,6 +140,8 @@ BEGIN
       last_name,
       username,
       age,
+      terms_accepted,
+      terms_accepted_at,
       marketing_email_consent,
       marketing_email_consent_at
     )
@@ -138,7 +152,9 @@ BEGIN
       candidate_username,
       age_value,
       true,
-      now()
+      now(),
+      marketing_consent,
+      CASE WHEN marketing_consent THEN now() END
     )
     ON CONFLICT (username) DO NOTHING;
 
