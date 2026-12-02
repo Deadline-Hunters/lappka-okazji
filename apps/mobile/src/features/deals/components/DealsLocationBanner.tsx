@@ -10,12 +10,25 @@ type Props = {
   dealsCount: number;
 };
 
+function formatRadius(meters: number) {
+  if (meters >= 1000) {
+    const km = meters / 1000;
+    const formatted = Number.isInteger(km)
+      ? String(km)
+      : km.toFixed(1).replace(".", ",");
+    return `${formatted} km`;
+  }
+
+  return `${meters} m`;
+}
+
 export function DealsLocationBanner({
   city,
 
   radiusMeters = 500,
   dealsCount,
 }: Props) {
+  const title = city?.trim() || "Okazje w Twojej okolicy";
   const countLabel =
     dealsCount === 1
       ? "1 okazja"
@@ -32,10 +45,10 @@ export function DealsLocationBanner({
       </View>
       <View style={styles.textWrapper}>
         <Text style={styles.title} numberOfLines={1}>
-          {city}
+          {title}
         </Text>
         <Text style={styles.subtitle}>
-          Promień {radiusMeters} m wokół Ciebie
+          Promień {formatRadius(radiusMeters)} wokół Ciebie
         </Text>
       </View>
       <View style={styles.badge}>
