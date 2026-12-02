@@ -33,9 +33,10 @@ cd apps/mobile && npx expo install --check  # verify SDK-compatible versions
 
 - `apps/mobile/src/lib/database.types.ts` is generated, so never edit it by hand. After changing a migration, run `npm run supabase:start` then `npm run db:types`, and commit the regenerated file.
 - `npm run db:types:check` regenerates the types in memory and exits non-zero if the committed file is stale; it never writes to the file. CI runs it in `.github/workflows/db-types.yml`, but only when the database or the types file changes.
-- CI (`.github/workflows/ci.yml`) runs `npm ci`, then `format:check`, `lint` and `typecheck` on every PR and on pushes to `develop`, `test` and `main`.
-- The pre-commit hook runs `lint-staged` (Prettier check on the staged files), then `git diff --check --cached`, then `npm run lint` and `npm run typecheck`. Don't skip it.
-- Run `format`, `lint` and `typecheck` before calling a task done.
+- CI (`.github/workflows/ci.yml`) runs formatting, lint, type checks and mobile tests on every PR and on pushes to `develop`, `test` and `main`. Supabase integration tests run separately in `.github/workflows/supabase-tests.yml` when migrations or related Supabase test/config/seed files change.
+- The pre-commit hook runs `lint-staged` (Prettier check on the staged files), `git diff --check --cached`, mobile tests, lint and typecheck. Don't skip it.
+- `npm run test:all` runs mobile and Supabase tests; the Supabase tests require local Supabase with seed data (`npm run supabase:start` and `npm run supabase:reset`).
+- Run format, lint and typecheck before calling a task done.
 
 ## Rules
 
