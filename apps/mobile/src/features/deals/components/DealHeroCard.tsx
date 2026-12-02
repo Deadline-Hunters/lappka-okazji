@@ -28,7 +28,7 @@ function isSameCalendarDay(a: Date, b: Date) {
 
 function formatValidUntil(isoDate: string) {
   const target = new Date(isoDate);
-  if (Number.isNaN(target.getTime())) {
+  if (Number.isNaN(target.getTime()) || target.getFullYear() >= 2099) {
     return null;
   }
 

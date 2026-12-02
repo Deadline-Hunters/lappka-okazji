@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import * as Clipboard from "expo-clipboard";
 import { router, useLocalSearchParams } from "expo-router";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import {
   Linking,
   Platform,
@@ -17,6 +17,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Card } from "@/components/Card";
 import { EmptyState } from "@/components/EmptyState";
 import { IconButton } from "@/components/IconButton";
+import { LoadingState } from "@/components/LoadingState";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { Toast } from "@/components/Toast";
 import { useUserLocation } from "@/features/map/useUserLocation";
@@ -29,7 +30,7 @@ import { DealHeroCard } from "./components/DealHeroCard";
 import { DealLocationCard } from "./components/DealLocationCard";
 import { DealTrustCard } from "./components/DealTrustCard";
 import { useDealsInteraction } from "./deals-interaction";
-import { MOCK_DEALS } from "./mockDeals";
+import { useDealById } from "./services/dealSubmissionService";
 import type { DealVote } from "./types";
 
 type ToastState = {
@@ -41,10 +42,7 @@ export function DealDetailsScreen() {
   const { id } = useLocalSearchParams<{ id?: string | string[] }>();
   const dealId = Array.isArray(id) ? id[0] : id;
 
-  const deal = useMemo(
-    () => MOCK_DEALS.find((item) => item.id === dealId) ?? null,
-    [dealId],
-  );
+  const { deal, isLoading, error, reload } = useDealById(dealId);
 
   const { location: userLocation } = useUserLocation();
   const requireAccount = useRequireAccount();
@@ -165,6 +163,39 @@ export function DealDetailsScreen() {
       [{ text: "OK" }],
     );
   }, []);
+
+  if (isLoading) {
+    return (
+      <SafeAreaView style={styles.safeArea} edges={["top", "bottom"]}>
+        <ScreenHeader
+          title="Szczegóły okazji"
+          onBack={handleBack}
+          style={styles.header}
+        />
+        <LoadingState message="Wczytywanie szczegółów okazji..." />
+      </SafeAreaView>
+    );
+  }
+
+  if (error) {
+    return (
+      <SafeAreaView style={styles.safeArea} edges={["top", "bottom"]}>
+        <ScreenHeader
+          title="Szczegóły okazji"
+          onBack={handleBack}
+          style={styles.header}
+        />
+        <EmptyState
+          icon="cloud-offline-outline"
+          tone="danger"
+          title="Nie udało się pobrać okazji"
+          message={error}
+          action={{ label: "Spróbuj ponownie", onPress: reload }}
+          fill
+        />
+      </SafeAreaView>
+    );
+  }
 
   if (!deal) {
     return (
