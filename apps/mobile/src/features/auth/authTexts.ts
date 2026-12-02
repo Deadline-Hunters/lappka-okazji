@@ -1,5 +1,8 @@
 export const authTexts = {
   fields: {
+    firstName: "Imię",
+    lastName: "Nazwisko",
+    age: "Wiek",
     email: "E-mail",
     emailPlaceholder: "np. email@gmail.com",
     password: "Hasło",
@@ -23,6 +26,10 @@ export const authTexts = {
     sendCodeFailed: "Nie udało się wysłać kodu",
   },
   validation: {
+    firstName: "Podaj imię (maksymalnie 60 znaków).",
+    lastName: "Podaj nazwisko (maksymalnie 60 znaków).",
+    age: "Podaj poprawny wiek.",
+    terms: "Zaakceptuj Regulamin i Politykę prywatności, aby utworzyć konto.",
     email: "Podaj prawidłowy adres e-mail.",
     login: "Podaj prawidłowy e-mail i hasło.",
     emailAndCode: "Podaj e-mail i sześciocyfrowy kod.",
