@@ -2,7 +2,7 @@ import type { Database } from "@/lib/database.types";
 
 export type ModerationStatus = Database["public"]["Enums"]["moderation_status"];
 
-export type AdminSection = "moderation" | "users";
+export type AdminSection = "moderation" | "coupons" | "users";
 
 export type ModerationFilter =
   "queue" | "needs_approval" | "in_moderation" | "rejected" | "approved";
@@ -26,6 +26,61 @@ export interface AdminUserItem {
   lappsyBalance: number;
   createdAt: string;
   dealsCount: number;
+}
+
+export interface AdminCategoryOption {
+  id: string;
+  label: string;
+  emoji: string;
+}
+
+export interface AdminBrand {
+  id: string;
+  name: string;
+  logoUrl: string;
+  logoBackground: string | null;
+  createdAt: string;
+}
+
+export interface AdminCoupon {
+  id: string;
+  brandId: string;
+  brandName: string;
+  brandLogoUrl: string;
+  brandLogoBackground: string | null;
+  categoryId: string;
+  categoryLabel: string;
+  categoryEmoji: string;
+  title: string;
+  description: string | null;
+  price: number | null;
+  oldPrice: number | null;
+  discountLabel: string | null;
+  validUntil: string | null;
+  code: string | null;
+  qrCode: string | null;
+  createdAt: string;
+}
+
+export interface UpsertBrandInput {
+  id?: string;
+  name: string;
+  logoUrl: string;
+  logoBackground?: string | null;
+}
+
+export interface UpsertCouponInput {
+  id?: string;
+  brandId: string;
+  categoryId: string;
+  title: string;
+  description?: string | null;
+  price?: number | null;
+  oldPrice?: number | null;
+  discountLabel?: string | null;
+  validUntil?: string | null;
+  code?: string | null;
+  qrCode?: string | null;
 }
 
 export interface ModerationDealItem {

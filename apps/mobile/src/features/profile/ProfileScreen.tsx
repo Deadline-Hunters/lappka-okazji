@@ -87,7 +87,7 @@ function UserProfile() {
         <Card style={styles.adminCard}>
           <Text style={styles.adminTitle}>Panel administratora</Text>
           <Text style={styles.adminSubtitle}>
-            Przeglądaj zgłoszone okazje, weryfikuj i blokuj użytkowników.
+            Moderuj zgłoszenia okazji, zarządzaj kuponami i użytkownikami.
           </Text>
           <Button
             label="Otwórz panel admina"

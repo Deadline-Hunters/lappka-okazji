@@ -16,12 +16,14 @@ import type { UserProfileDto } from "@/features/profile/types";
 import { useAuthSession } from "@/lib/auth-session";
 import { colors, spacing } from "@/theme";
 
+import { CouponsSection } from "./components/CouponsSection";
 import { ModerationSection } from "./components/ModerationSection";
 import { UsersSection } from "./components/UsersSection";
 import type { AdminSection } from "./types";
 
 const ADMIN_TABS: readonly SegmentOption<AdminSection>[] = [
   { id: "moderation", label: "Zgłoszenia", icon: "shield-checkmark-outline" },
+  { id: "coupons", label: "Kupony", icon: "ticket-outline" },
   { id: "users", label: "Ludzie", icon: "people-outline" },
 ];
 
@@ -146,6 +148,8 @@ export function AdminScreen() {
               refreshKey={refreshKey}
               onToast={showToast}
             />
+          ) : section === "coupons" ? (
+            <CouponsSection refreshKey={refreshKey} onToast={showToast} />
           ) : (
             <UsersSection
               currentUserId={user.id}
