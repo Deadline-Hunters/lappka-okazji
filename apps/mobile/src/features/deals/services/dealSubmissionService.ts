@@ -94,7 +94,7 @@ function toDealCategory(categoryId: string): DealCategory {
     : "inne";
 }
 
-function resolveDealImageUrl(
+export function resolveDealImageUrl(
   imagePathOrUrl: string | null | undefined,
 ): string | undefined {
   if (!imagePathOrUrl) return undefined;
@@ -286,6 +286,9 @@ function resolveImageFormat(
 function mapSubmissionErrorMessage(code?: string, rawMessage?: string): string {
   const msg = (rawMessage ?? "").toLowerCase();
 
+  if (msg.includes("account is banned")) {
+    return "Twoje konto zostało zablokowane i nie może publikować okazji.";
+  }
   if (msg.includes("prohibited words")) {
     return PROFANITY_ERROR_MESSAGE;
   }

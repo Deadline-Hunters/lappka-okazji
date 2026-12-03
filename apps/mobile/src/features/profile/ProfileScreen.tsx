@@ -1,7 +1,9 @@
+import { router } from "expo-router";
 import { useCallback, useState } from "react";
 import { RefreshControl, ScrollView, StyleSheet, Text } from "react-native";
 
 import { Button } from "@/components/Button";
+import { Card } from "@/components/Card";
 import { EmptyState } from "@/components/EmptyState";
 import { LoadingState } from "@/components/LoadingState";
 import { useAuthSession } from "@/lib/auth-session";
@@ -67,6 +69,35 @@ function UserProfile() {
       {/* User profile card with details and statistics */}
       <UserProfileCard user={profile.user} stats={profile.stats} />
 
+      {profile.user.isBanned ? (
+        <EmptyState
+          card
+          tone="danger"
+          icon="ban-outline"
+          title="Konto zablokowane"
+          message={
+            profile.user.banReason
+              ? `Powód: ${profile.user.banReason}. Możesz przeglądać okazje, ale dodawanie i głosowanie jest wyłączone.`
+              : "Twoje konto zostało zablokowane. Możesz przeglądać okazje, ale dodawanie i głosowanie jest wyłączone."
+          }
+        />
+      ) : null}
+
+      {!profile.user.isBanned && profile.user.isAdmin ? (
+        <Card style={styles.adminCard}>
+          <Text style={styles.adminTitle}>Panel administratora</Text>
+          <Text style={styles.adminSubtitle}>
+            Przeglądaj zgłoszone okazje, weryfikuj i blokuj użytkowników.
+          </Text>
+          <Button
+            label="Otwórz panel admina"
+            icon="shield-checkmark-outline"
+            variant="dark"
+            onPress={() => router.push("/admin")}
+          />
+        </Card>
+      ) : null}
+
       {/* First name, last name and email, starred until the password is entered */}
       <PersonalDataCard />
 
@@ -125,5 +156,19 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: "700",
     color: colors.text,
+  },
+  adminCard: {
+    padding: spacing.lg,
+    gap: spacing.sm,
+  },
+  adminTitle: {
+    fontSize: 16,
+    fontWeight: "800",
+    color: colors.text,
+  },
+  adminSubtitle: {
+    fontSize: 13,
+    color: colors.textMuted,
+    lineHeight: 19,
   },
 });
