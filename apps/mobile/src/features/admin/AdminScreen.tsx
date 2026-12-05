@@ -4,26 +4,25 @@ import { RefreshControl, ScrollView, StyleSheet } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { EmptyState } from "@/components/EmptyState";
+import { FilterChips, type ChipOption } from "@/components/FilterChips";
 import { LoadingState } from "@/components/LoadingState";
 import { ScreenHeader } from "@/components/ScreenHeader";
-import {
-  SegmentedControl,
-  type SegmentOption,
-} from "@/components/SegmentedControl";
 import { Toast } from "@/components/Toast";
 import { profileService } from "@/features/profile/services/profileService";
 import type { UserProfileDto } from "@/features/profile/types";
 import { useAuthSession } from "@/lib/auth-session";
 import { colors, spacing } from "@/theme";
 
+import { BrandsSection } from "./components/BrandsSection";
 import { CouponsSection } from "./components/CouponsSection";
 import { ModerationSection } from "./components/ModerationSection";
 import { UsersSection } from "./components/UsersSection";
 import type { AdminSection } from "./types";
 
-const ADMIN_TABS: readonly SegmentOption<AdminSection>[] = [
+const ADMIN_TABS: readonly ChipOption<AdminSection>[] = [
   { id: "moderation", label: "Zgłoszenia", icon: "shield-checkmark-outline" },
   { id: "coupons", label: "Kupony", icon: "ticket-outline" },
+  { id: "brands", label: "Marki", icon: "storefront-outline" },
   { id: "users", label: "Ludzie", icon: "people-outline" },
 ];
 
@@ -136,10 +135,11 @@ export function AdminScreen() {
             />
           }
         >
-          <SegmentedControl
+          <FilterChips
             options={ADMIN_TABS}
-            value={section}
-            onChange={setSection}
+            selected={section}
+            onSelect={setSection}
+            elevated
           />
 
           {section === "moderation" ? (
@@ -150,6 +150,8 @@ export function AdminScreen() {
             />
           ) : section === "coupons" ? (
             <CouponsSection refreshKey={refreshKey} onToast={showToast} />
+          ) : section === "brands" ? (
+            <BrandsSection refreshKey={refreshKey} onToast={showToast} />
           ) : (
             <UsersSection
               currentUserId={user.id}

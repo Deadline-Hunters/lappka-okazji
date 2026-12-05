@@ -76,6 +76,9 @@ export function mapAdminError(
       "Stara cena wymaga podania aktualnej ceny i musi być od niej wyższa.",
     );
   }
+  if (msg.includes("a reason is required when rejecting a deal")) {
+    return new Error("Podaj powód odrzucenia okazji.");
+  }
   if (error.code === "22023") {
     return new Error("Nieprawidłowe dane operacji.");
   }

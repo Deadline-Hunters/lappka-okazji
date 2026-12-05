@@ -326,6 +326,10 @@ begin
     raise exception 'valid deal_id and decision (approve|reject) are required' using errcode = '22023';
   end if;
 
+  if v_decision = 'reject' and v_reason is null then
+    raise exception 'a reason is required when rejecting a deal' using errcode = '22023';
+  end if;
+
   if v_reason is not null and char_length(v_reason) > 500 then
     raise exception 'rejection reason must be at most 500 characters' using errcode = '22023';
   end if;

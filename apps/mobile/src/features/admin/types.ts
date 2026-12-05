@@ -2,7 +2,7 @@ import type { Database } from "@/lib/database.types";
 
 export type ModerationStatus = Database["public"]["Enums"]["moderation_status"];
 
-export type AdminSection = "moderation" | "coupons" | "users";
+export type AdminSection = "moderation" | "coupons" | "brands" | "users";
 
 export type ModerationFilter =
   "queue" | "needs_approval" | "in_moderation" | "rejected" | "approved";

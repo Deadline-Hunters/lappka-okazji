@@ -23,6 +23,7 @@ type Props = {
   placeholder: string;
   confirmLabel: string;
   presets: readonly string[];
+  required?: boolean;
   submitting?: boolean;
   error?: string | null;
   onCancel: () => void;
@@ -36,18 +37,31 @@ export function ReasonModal({
   placeholder,
   confirmLabel,
   presets,
+  required = false,
   submitting = false,
   error,
   onCancel,
   onConfirm,
 }: Props) {
   const [reason, setReason] = useState("");
+  const [validationError, setValidationError] = useState<string | null>(null);
 
   useEffect(() => {
     if (visible) {
       setReason("");
+      setValidationError(null);
     }
   }, [visible]);
+
+  const handleConfirm = () => {
+    const trimmed = reason.trim();
+    if (required && !trimmed) {
+      setValidationError("Podaj powód przed zatwierdzeniem.");
+      return;
+    }
+    setValidationError(null);
+    onConfirm(trimmed);
+  };
 
   return (
     <Modal
@@ -90,21 +104,29 @@ export function ReasonModal({
                   key={preset}
                   label={preset}
                   selected={reason.trim() === preset}
-                  onPress={() => setReason(preset)}
+                  onPress={() => {
+                    setReason(preset);
+                    setValidationError(null);
+                  }}
                 />
               ))}
             </View>
 
             <TextField
               label="Powód"
-              hint="opcjonalnie"
+              hint={required ? "wymagany" : "opcjonalnie"}
               placeholder={placeholder}
               value={reason}
-              onChangeText={setReason}
+              onChangeText={(text) => {
+                setReason(text);
+                if (validationError && text.trim()) {
+                  setValidationError(null);
+                }
+              }}
               multiline
               maxLength={500}
               clearable
-              error={error}
+              error={validationError ?? error}
             />
 
             <View style={styles.actions}>
@@ -118,7 +140,7 @@ export function ReasonModal({
               <Button
                 label={confirmLabel}
                 variant="dark"
-                onPress={() => onConfirm(reason.trim())}
+                onPress={handleConfirm}
                 loading={submitting}
                 style={styles.actionButton}
               />

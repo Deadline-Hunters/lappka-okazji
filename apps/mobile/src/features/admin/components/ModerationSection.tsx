@@ -335,6 +335,7 @@ export function ModerationSection({
         placeholder="Np. Nieaktualna promocja lub błędny sklep"
         confirmLabel="Odrzuć okazję"
         presets={REJECT_PRESETS}
+        required
         submitting={modalSubmitting}
         error={modalError}
         onCancel={() => setRejectTarget(null)}

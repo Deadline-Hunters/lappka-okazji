@@ -168,6 +168,12 @@ test("admin can review reported deals and restore or reject them", async (t) => 
   assert.ifError(reportsError);
   assert.equal(remainingReports.length, 0);
 
+  const { error: emptyRejectError } = await admin.client.rpc(
+    "admin_moderate_deal",
+    { p_deal_id: dealId, p_decision: "reject", p_reason: "   " },
+  );
+  assert.equal(emptyRejectError?.code, "22023");
+
   const { data: rejectedStatus, error: rejectError } = await admin.client.rpc(
     "admin_moderate_deal",
     { p_deal_id: dealId, p_decision: "reject", p_reason: "Duplikat oferty" },
