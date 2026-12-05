@@ -96,6 +96,27 @@ BEGIN
     RAISE EXCEPTION 'NULL bound should return nothing, got %', total;
   END IF;
 
+  -- A world-wide box (span >= 180 degrees) still returns the closest deals.
+  SELECT count(*) INTO total FROM public.deals_in_bounds(-90, -180, 90, 180, 300, 50.0, 22.0);
+  IF total <> 300 THEN
+    RAISE EXCEPTION 'Full-world box should return the limit of 300, got %', total;
+  END IF;
+  SELECT array_agg(id) INTO ids FROM public.deals_in_bounds(0, -90, 80, 100, 3, 50.0, 22.0);
+  IF ids[1] IS DISTINCT FROM 'd6100000-0000-4000-8000-000000000001'::uuid THEN
+    RAISE EXCEPTION 'Wide box should return the nearest deal first, got %', ids;
+  END IF;
+
+  -- A wide box (but under 180 degrees) must still contain what is inside it:
+  -- the great-circle edges of a geography box would miss the deals at 50N.
+  SELECT count(*) INTO total FROM public.deals_in_bounds(49, 0, 51, 179.9, 300);
+  IF total < 4 THEN
+    RAISE EXCEPTION 'Wide lat/lng box lost the deals inside it, got %', total;
+  END IF;
+  SELECT count(*) INTO total FROM public.deals_in_bounds(49, 40, 51, 179.9, 300);
+  IF total <> 0 THEN
+    RAISE EXCEPTION 'Wide box must not return deals west of it, got %', total;
+  END IF;
+
   -- The bounding box predicate uses the GiST index on locations.location.
   plan := '';
   FOR line IN EXECUTE $q$

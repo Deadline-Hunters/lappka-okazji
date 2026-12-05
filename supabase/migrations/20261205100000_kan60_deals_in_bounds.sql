@@ -3,6 +3,10 @@
 -- Returns the same columns as deals_near, so the app can reuse one row mapper.
 -- Only deals that are on the map: approved or reported-but-visible, not expired.
 -- The bounding box filter uses the existing GiST index locations_location_idx.
+-- A geography box has great-circle edges: wide boxes bulge towards the pole and
+-- stop matching what is on screen, and at 180 degrees the cast fails. So boxes
+-- spanning 30 degrees of longitude or more (zoomed far out) skip the geography
+-- box and filter by plain latitude/longitude ranges instead; the closest deals win.
 --
 -- Rows are ordered by distance from p_center (defaults to the box center), so a
 -- truncated result keeps the deals closest to the middle of the screen. To find
@@ -48,24 +52,41 @@ create or replace function public.deals_in_bounds (
   as $function$
   with box as (
     select
-      st_makeenvelope(
-        greatest(p_min_lng, -180), greatest(p_min_lat, -90),
-        least(p_max_lng, 180),     least(p_max_lat, 90),
-        4326
-      )::geography as area,
+      -- Wide boxes get no geography area (see the header comment).
+      case when (p_max_lng - p_min_lng) < 30 then
+        st_makeenvelope(
+          greatest(p_min_lng, -180), greatest(p_min_lat, -90),
+          least(p_max_lng, 180),     least(p_max_lat, 90),
+          4326
+        )::geography
+      end as area,
       st_setsrid(
         st_makepoint(
           coalesce(p_center_lng, (greatest(p_min_lng, -180) + least(p_max_lng, 180)) / 2),
           coalesce(p_center_lat, (greatest(p_min_lat, -90) + least(p_max_lat, 90)) / 2)
         ),
         4326
-      )::geography as center
+      )::geography as center,
+      (p_max_lng - p_min_lng) >= 30 as wide
     where p_min_lat is not null and p_min_lng is not null
       and p_max_lat is not null and p_max_lng is not null
       and p_min_lat < p_max_lat
       and p_min_lng < p_max_lng
       and p_max_lat > -90 and p_min_lat < 90
       and p_max_lng > -180 and p_min_lng < 180
+  )
+  , locs as (
+    select l.*
+    from box b
+    join public.locations l on l.location && b.area
+    where not b.wide
+    union all
+    select l.*
+    from box b
+    join public.locations l
+      on st_y(l.location::geometry) between greatest(p_min_lat, -90) and least(p_max_lat, 90)
+     and st_x(l.location::geometry) between greatest(p_min_lng, -180) and least(p_max_lng, 180)
+    where b.wide
   )
   select
     d.id,
@@ -91,7 +112,7 @@ create or replace function public.deals_in_bounds (
     c.emoji,
     st_distance(l.location, b.center)
   from box b
-  join public.locations l on l.location && b.area
+  join locs l on true
   join public.deals d on d.location_id = l.id
   join public.categories c on c.id = d.category_id
   where d.moderation_status::text in ('approved', 'in_moderation')
