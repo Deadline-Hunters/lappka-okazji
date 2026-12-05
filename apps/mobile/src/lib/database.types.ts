@@ -440,6 +440,41 @@ export type Database = {
     };
     Functions: {
       contains_profanity: { Args: { p_text: string }; Returns: boolean };
+      deals_in_bounds: {
+        Args: {
+          p_center_lat?: number;
+          p_center_lng?: number;
+          p_limit?: number;
+          p_max_lat: number;
+          p_max_lng: number;
+          p_min_lat: number;
+          p_min_lng: number;
+        };
+        Returns: {
+          address: string;
+          category_id: string;
+          category_label: string;
+          confirmations: number;
+          coupon_code: string;
+          created_at: string;
+          denials: number;
+          description: string;
+          discount_label: string;
+          distance_m: number;
+          emoji: string;
+          id: string;
+          image_url: string;
+          is_mine: boolean;
+          latitude: number;
+          location_id: string;
+          location_name: string;
+          longitude: number;
+          old_price: number;
+          price: number;
+          title: string;
+          valid_until: string;
+        }[];
+      };
       deals_near: {
         Args: {
           p_include_expired?: boolean;
