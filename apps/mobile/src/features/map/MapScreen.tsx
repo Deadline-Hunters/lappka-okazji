@@ -139,10 +139,19 @@ export function MapScreen() {
     trimmedQuery !== "" || (category !== "all" && !isDefault);
 
   // Bring the results into view - they can be outside the visible part of the map.
+  // Only when the search or the category changes: `visibleDeals` also changes
+  // after every viewport load, which must not pull the camera back while panning.
+  const fitKey = `${category}|${trimmedQuery}`;
+  const lastFittedKey = useRef<string | null>(null);
   useEffect(() => {
-    if (!shouldFitResults || visibleDeals.length === 0) return;
+    if (!shouldFitResults) {
+      lastFittedKey.current = null;
+      return;
+    }
+    if (visibleDeals.length === 0 || lastFittedKey.current === fitKey) return;
 
     const timer = setTimeout(() => {
+      lastFittedKey.current = fitKey;
       if (visibleDeals.length === 1) {
         flyTo(visibleDeals[0].location, USER_ZOOM);
       } else {
@@ -150,7 +159,7 @@ export function MapScreen() {
       }
     }, SEARCH_CAMERA_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [shouldFitResults, visibleDeals, flyTo, fitTo]);
+  }, [shouldFitResults, fitKey, visibleDeals, flyTo, fitTo]);
 
   const markers = useMemo<MapMarker[]>(
     () =>
@@ -324,7 +333,10 @@ export function MapScreen() {
                     {dealsError} Dotknij, aby odświeżyć.
                   </Text>
                 </Pressable>
-              ) : !dealsLoading && isFiltering && visibleDeals.length === 0 ? (
+              ) : !dealsLoading &&
+                viewport.area !== null &&
+                isFiltering &&
+                visibleDeals.length === 0 ? (
                 <View style={styles.notice} pointerEvents="none">
                   <Text style={styles.noticeText}>
                     {emptyResultsMessage(trimmedQuery, category)}
