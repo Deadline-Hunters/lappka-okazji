@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import type { LatLng } from "@/lib/geo";
 
 import type { CameraTarget, MapMarker } from "./types";
+import type { MapBounds } from "./viewportBounds";
 
 // DOM component (Expo "use dom"): this file runs in a WebView on mobile and as a regular component on web.
 // Map: MapLibre GL JS + OpenFreeMap vector tiles (OSM data, no API key, no limits).
@@ -68,8 +69,22 @@ type Props = {
   onOpenUrl: (url: string) => Promise<void>;
   pickedLocation?: LatLng | null;
   onPickedLocationChange?: (location: LatLng) => Promise<void>;
+  // Visible area after the map loads and after every move (KAN-61).
+  onBoundsChange?: (bounds: MapBounds) => Promise<void>;
   dom?: DOMProps;
 };
+
+// Changing any of these redraws the pin; otherwise the existing marker is kept.
+function markerKey(marker: MapMarker) {
+  return [
+    marker.latitude,
+    marker.longitude,
+    marker.emoji,
+    marker.color,
+    marker.label ?? "",
+    marker.fresh ? 1 : 0,
+  ].join("|");
+}
 
 // Pins from the Figma mockup: a teardrop (a square with one sharp corner, rotated by 45°) whose tip points
 // exactly at the deal. The marker box is 40x48 px - the tip ends at its bottom edge, which is the anchor.
@@ -217,13 +232,17 @@ export default function DealsMap({
   onOpenUrl,
   pickedLocation,
   onPickedLocationChange,
+  onBoundsChange,
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   // Map kept in state (not a ref) so the marker/camera effects run once MapLibre has loaded.
   const [lib, setLib] = useState<MapLibre | null>(null);
   const [map, setMap] = useState<maplibregl.Map | null>(null);
   const markerRefs = useRef(
-    new Map<string, { marker: maplibregl.Marker; element: HTMLElement }>(),
+    new Map<
+      string,
+      { marker: maplibregl.Marker; element: HTMLElement; key: string }
+    >(),
   );
   const userMarkerRef = useRef<maplibregl.Marker | null>(null);
   const pickedMarkerRef = useRef<maplibregl.Marker | null>(null);
@@ -234,12 +253,14 @@ export default function DealsMap({
     onMapPress,
     onOpenUrl,
     onPickedLocationChange,
+    onBoundsChange,
   });
   callbacks.current = {
     onMarkerPress,
     onMapPress,
     onOpenUrl,
     onPickedLocationChange,
+    onBoundsChange,
   };
 
   useEffect(() => {
@@ -297,6 +318,19 @@ export default function DealsMap({
         });
 
         const mapInstance = created;
+
+        // Report the visible area so the screen can load the deals inside it.
+        const emitBounds = () => {
+          const bounds = mapInstance.getBounds();
+          void callbacks.current.onBoundsChange?.({
+            south: bounds.getSouth(),
+            west: bounds.getWest(),
+            north: bounds.getNorth(),
+            east: bounds.getEast(),
+          });
+        };
+        mapInstance.on("load", emitBounds);
+        mapInstance.on("moveend", emitBounds);
         // The style shows English names by default ("Krakow", "Cloth Hall") - we want Polish ones.
         mapInstance.on("style.load", () => {
           for (const layer of mapInstance.getStyle().layers) {
@@ -342,10 +376,19 @@ export default function DealsMap({
   useEffect(() => {
     if (!map || !lib) return;
 
-    markerRefs.current.forEach(({ marker }) => marker.remove());
-    markerRefs.current.clear();
+    // Update markers by id: unchanged pins stay on the map, so loading a new
+    // area doesn't make every pin blink.
+    const next = new Map(markers.map((data) => [data.id, data]));
+    markerRefs.current.forEach(({ marker, key }, id) => {
+      const data = next.get(id);
+      if (!data || markerKey(data) !== key) {
+        marker.remove();
+        markerRefs.current.delete(id);
+      }
+    });
 
     for (const data of markers) {
+      if (markerRefs.current.has(data.id)) continue;
       const element = createMarkerElement(data);
       element.addEventListener("click", (event) => {
         event.stopPropagation();
@@ -355,7 +398,11 @@ export default function DealsMap({
       const marker = new lib.Marker({ element, anchor: "bottom" })
         .setLngLat([data.longitude, data.latitude])
         .addTo(map);
-      markerRefs.current.set(data.id, { marker, element });
+      markerRefs.current.set(data.id, {
+        marker,
+        element,
+        key: markerKey(data),
+      });
     }
   }, [map, lib, markers]);
 
