@@ -21,7 +21,10 @@ export interface UserProfileDto {
   // Public username only. First name, last name and email are personal data
   // (KAN-35): they are masked and shown only by `PersonalDataCard`.
   username: string;
+  isAdmin: boolean;
   isVerified: boolean;
+  isBanned: boolean;
+  banReason?: string | null;
   createdAt?: string;
 }
 
