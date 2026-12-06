@@ -9,6 +9,7 @@ import {
   isValidBounds,
   needsFetch,
   padBounds,
+  roundBounds,
   type LoadedArea,
   type MapBounds,
 } from "./viewportBounds";
@@ -108,7 +109,8 @@ export function useViewportDeals() {
 
   // Async, because DealsMap is a DOM component and its function props must be.
   const onBoundsChange = useCallback(
-    async (view: MapBounds) => {
+    async (bounds: MapBounds) => {
+      const view = roundBounds(bounds);
       if (!isValidBounds(view)) {
         return;
       }

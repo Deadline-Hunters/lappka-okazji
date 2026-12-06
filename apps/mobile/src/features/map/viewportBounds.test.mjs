@@ -8,6 +8,7 @@ import {
   isValidBounds,
   needsFetch,
   padBounds,
+  roundBounds,
 } from "./viewportBounds.ts";
 
 const view = { south: 50.0, west: 19.9, north: 50.1, east: 20.0 };
@@ -78,4 +79,15 @@ test("needsFetch: truncated area refetches on zoom but not for the same view", (
   assert.equal(needsFetch(loaded, { ...view }), false);
   const zoomedIn = { south: 50.04, west: 19.94, north: 50.06, east: 19.96 };
   assert.equal(needsFetch(loaded, zoomedIn), true);
+});
+
+test("needsFetch: float noise on a truncated area doesn't refetch once rounded", () => {
+  const loaded = { area: padBounds(view, 0.5), view, hasMore: true };
+  const noisy = {
+    south: 50.0 + 1e-12,
+    west: 19.9 - 1e-12,
+    north: 50.1,
+    east: 20.0,
+  };
+  assert.equal(needsFetch(loaded, roundBounds(noisy)), false);
 });

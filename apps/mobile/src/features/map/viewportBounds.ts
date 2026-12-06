@@ -68,6 +68,20 @@ export function isValidBounds(bounds: MapBounds): boolean {
   );
 }
 
+/**
+ * Rounds to 6 decimals (about 10 cm), so float noise from map events doesn't
+ * make the same view look new and the views can be compared exactly.
+ */
+export function roundBounds(bounds: MapBounds): MapBounds {
+  const round = (value: number) => Math.round(value * 1e6) / 1e6;
+  return {
+    south: round(bounds.south),
+    west: round(bounds.west),
+    north: round(bounds.north),
+    east: round(bounds.east),
+  };
+}
+
 export type LoadedArea = {
   // The padded area that was requested.
   area: MapBounds;
@@ -95,6 +109,7 @@ export function needsFetch(
   if (!loaded.hasMore) {
     return !containsBounds(loaded.area, view);
   }
+  // Views are rounded with roundBounds, so exact comparison is safe.
   const same =
     loaded.view.south === view.south &&
     loaded.view.west === view.west &&
