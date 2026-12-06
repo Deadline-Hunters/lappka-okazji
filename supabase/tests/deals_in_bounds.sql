@@ -132,7 +132,7 @@ BEGIN
 END
 $test$;
 
--- Guests (anon) can call it, and RLS still hides moderated deals.
+-- Guests (anon) can call it: EXECUTE grant + table access under security invoker.
 SET LOCAL ROLE anon;
 DO $test$
 DECLARE
@@ -141,6 +141,15 @@ BEGIN
   SELECT count(*) INTO total FROM public.deals_in_bounds(49.999, 21.999, 50.003, 22.003);
   IF total <> 3 THEN
     RAISE EXCEPTION 'anon should see the 3 visible deals, got %', total;
+  END IF;
+
+  -- RLS itself (not the function's WHERE) hides moderated deals from guests.
+  SELECT count(*) INTO total FROM public.deals
+  WHERE id IN ('d6100000-0000-4000-8000-000000000005',   -- needs_approval
+               'd6100000-0000-4000-8000-000000000006',   -- rejected
+               'd6100000-0000-4000-8000-000000000007');  -- pending
+  IF total <> 0 THEN
+    RAISE EXCEPTION 'RLS should hide moderated deals from anon, got %', total;
   END IF;
 END
 $test$;
