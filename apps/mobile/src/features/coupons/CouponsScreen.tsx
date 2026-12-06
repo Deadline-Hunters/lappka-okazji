@@ -1,4 +1,5 @@
 import * as Clipboard from "expo-clipboard";
+import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AppState,
@@ -18,7 +19,7 @@ import { colors, spacing } from "@/theme";
 
 import { CouponCard } from "./components/CouponCard";
 import { CouponQrModal } from "./components/CouponQrModal";
-import { fetchCoupons } from "./services/couponService";
+import { fetchCoupons, getCouponsVersion } from "./services/couponService";
 import {
   COUPON_FILTERS,
   isEndingSoon,
@@ -46,6 +47,7 @@ export function CouponsScreen() {
 
   const toastId = useRef(0);
   const backgroundedAt = useRef<number | null>(null);
+  const loadedVersion = useRef(getCouponsVersion());
 
   const showToast = useCallback((message: string) => {
     toastId.current += 1;
@@ -56,8 +58,10 @@ export function CouponsScreen() {
 
   // Returns false when the request failed, so refreshes can tell the user.
   const loadCoupons = useCallback(async () => {
+    const fetchVersion = getCouponsVersion();
     try {
       const nextCoupons = await fetchCoupons();
+      loadedVersion.current = fetchVersion;
       setCoupons(nextCoupons);
       setError(false);
       return true;
@@ -80,6 +84,14 @@ export function CouponsScreen() {
   useEffect(() => {
     loadCoupons().finally(() => setIsLoading(false));
   }, [loadCoupons]);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (loadedVersion.current !== getCouponsVersion()) {
+        void refreshCoupons();
+      }
+    }, [refreshCoupons]),
+  );
 
   // Refresh stale data when the app has been in the background for a while.
   useEffect(() => {
