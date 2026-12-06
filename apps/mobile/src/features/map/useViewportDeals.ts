@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { mapDealsNearRow } from "@/features/deals/services/dealSubmissionService";
 import type { Deal } from "@/features/deals/types";
+import { useAuthSession } from "@/lib/auth-session";
 import { supabase } from "@/lib/supabase";
 
 import {
@@ -53,6 +54,8 @@ export function useViewportDeals() {
   const lastView = useRef<MapBounds | null>(null);
   const debounce = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inFlight = useRef<AbortController | null>(null);
+  const userId = useAuthSession().session?.user.id ?? null;
+  const previousUser = useRef(userId);
 
   const load = useCallback(async (view: MapBounds, force = false) => {
     if (!force && !needsFetch(loaded.current, view)) {
@@ -132,6 +135,19 @@ export function useViewportDeals() {
       await load(lastView.current, true);
     }
   }, [load]);
+
+  // Another account (e.g. a guest who just signed in): drop what was loaded
+  // and reload the current view with the new session.
+  useEffect(() => {
+    if (previousUser.current === userId) {
+      return;
+    }
+    previousUser.current = userId;
+    loaded.current = null;
+    if (lastView.current) {
+      void load(lastView.current, true);
+    }
+  }, [userId, load]);
 
   useEffect(
     () => () => {
