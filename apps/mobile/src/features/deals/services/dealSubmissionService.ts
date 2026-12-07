@@ -103,7 +103,8 @@ export function resolveDealImageUrl(
     .publicUrl;
 }
 
-function mapDealsNearRow(row: DealsNearRow): Deal {
+// Also used by the map for `deals_in_bounds` rows, which have the same columns (KAN-61).
+export function mapDealsNearRow(row: DealsNearRow): Deal {
   return {
     id: row.id,
     title: row.title,
@@ -222,6 +223,19 @@ export async function fetchApprovedDeals(
       inFlightTarget = null;
     }
   }
+}
+
+/**
+ * Reads the shared live deals store without fetching anything. The map uses it
+ * for deals published in this session and for focusing a deal from another
+ * screen (KAN-61).
+ */
+export function useLiveDealsSnapshot(): readonly Deal[] {
+  return useSyncExternalStore(
+    subscribeDeals,
+    getLiveDealsState,
+    getLiveDealsState,
+  ).deals;
 }
 
 /**
