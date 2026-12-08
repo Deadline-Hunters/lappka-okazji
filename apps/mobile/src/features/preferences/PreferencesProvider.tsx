@@ -39,13 +39,22 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
   const [saveFailed, setSaveFailed] = useState(false);
   // Latest value, so quick successive changes build on each other.
   const latest = useRef<UserPreferencesDto | null>(null);
+  // Bumped on every local change; lets stale loads and stale save results be ignored.
+  const changeId = useRef(0);
 
   const reload = useCallback(async () => {
     setIsLoading(true);
     setLoadError(null);
+    const startedAt = changeId.current;
     try {
-      latest.current = await preferencesService.getPreferences();
-      setPreferences(latest.current);
+      // Read only after queued writes landed, so the load sees the newest data.
+      await preferencesService.waitForPendingWrites();
+      const loaded = await preferencesService.getPreferences();
+      // The user changed something while loading: keep their newer value.
+      if (changeId.current === startedAt) {
+        latest.current = loaded;
+        setPreferences(loaded);
+      }
     } catch (error) {
       setLoadError(
         error instanceof Error
@@ -66,9 +75,14 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
       return;
     }
     setSaveFailed(false);
-    preferencesService
-      .savePreferences(latest.current)
-      .catch(() => setSaveFailed(true));
+    const saveId = ++changeId.current;
+    preferencesService.savePreferences(latest.current).catch((error) => {
+      console.error("Failed to save preferences", error);
+      // Only the newest save decides whether the error banner is shown.
+      if (saveId === changeId.current) {
+        setSaveFailed(true);
+      }
+    });
   }, []);
 
   const update = useCallback(
