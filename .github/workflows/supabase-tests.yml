@@ -3,10 +3,9 @@ name: Supabase tests
 on:
   pull_request:
     paths:
-      - "supabase/migrations/**"
-      - "supabase/tests/**"
-      - "supabase/config.toml"
-      - "supabase/seed.sql"
+      - "supabase/**"
+      - "package.json"
+      - "package-lock.json"
       - ".github/workflows/supabase-tests.yml"
   push:
     branches:
@@ -14,10 +13,9 @@ on:
       - test
       - main
     paths:
-      - "supabase/migrations/**"
-      - "supabase/tests/**"
-      - "supabase/config.toml"
-      - "supabase/seed.sql"
+      - "supabase/**"
+      - "package.json"
+      - "package-lock.json"
       - ".github/workflows/supabase-tests.yml"
 
 permissions:
@@ -48,9 +46,6 @@ jobs:
 
       - name: Start Supabase
         run: npm run supabase:start
-
-      - name: Reset Supabase with seed data
-        run: npm run supabase:reset
 
       - name: Run Supabase tests
         run: npm run test:supabase
