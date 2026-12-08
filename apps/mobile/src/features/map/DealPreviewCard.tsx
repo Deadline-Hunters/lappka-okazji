@@ -20,9 +20,17 @@ type Props = {
   onPress: () => void;
 };
 
-function formatTime(iso: string) {
+function formatValidUntil(iso: string | null) {
+  if (!iso) {
+    return "Bez terminu ważności";
+  }
+
   const date = new Date(iso);
-  return `${date.getHours()}:${String(date.getMinutes()).padStart(2, "0")}`;
+  if (Number.isNaN(date.getTime())) {
+    return "Bez terminu ważności";
+  }
+
+  return `Ważne do ${date.getHours()}:${String(date.getMinutes()).padStart(2, "0")}`;
 }
 
 // Deal preview shown after tapping a marker. Full bottom sheet - KAN-18, saving votes - KAN-17.
@@ -66,8 +74,8 @@ export function DealPreviewCard({
               <Text style={styles.muted}>{deal.address}</Text>
             </Text>
             <Text style={styles.muted}>
-              {distance ? `${distance} od Ciebie · ` : ""}Ważne do{" "}
-              {formatTime(deal.validUntil)}
+              {distance ? `${distance} od Ciebie · ` : ""}
+              {formatValidUntil(deal.validUntil)}
             </Text>
           </View>
         </Pressable>

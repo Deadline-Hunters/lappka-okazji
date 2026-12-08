@@ -43,7 +43,7 @@ cd apps/mobile && npx expo install --check  # verify SDK-compatible versions
 - **Language:** code in English, UI in Polish. English covers file, route and component names, variables, types, union values and comments. Polish covers everything the user sees: titles, labels, messages, `accessibilityLabel`s, permission strings and mock data. Legacy exception: the `DealCategory` keys (`jedzenie`, `kawa`, …) are Polish.
 - **Expo Go only.** The team tests with `npx expo start` and Expo Go on Android. Don't add native modules that Expo Go doesn't ship, because that would force a dev build on everyone. Raise it with the team first. No EAS builds and no CI/CD changes for now.
 - **Styling:** colors, spacing, radius and shadows come from `@/theme`, with no stray hex values. Use `StyleSheet.create`. Add new tokens only when Figma needs them, and **never change an existing value**, because that restyles other people's screens.
-- **Shared files** affect everyone: `theme/index.ts`, `features/deals/types.ts` + `mockDeals.ts`, `lib/geo.ts`, `app/(tabs)/_layout.tsx`, `package.json`/lock, `app.json`. List every change to them in the PR.
+- **Shared files** affect everyone: `theme/index.ts`, `features/deals/types.ts`, `lib/geo.ts`, `app/(tabs)/_layout.tsx`, `package.json`/lock, `app.json`. List every change to them in the PR.
 - **Mobile UX:** handle the keyboard (`keyboardShouldPersistTaps`, dismiss on drag), give every list Polish empty and error states, and keep tap targets at 44 px or more (`IconButton` adds `hitSlop`). Android comes first.
 - **Errors:** log with `console.error` and context; keep validation inline and don't show `Alert` popups for failures. Import `Alert` from `@/lib/alert`, not `react-native`: native platforms use the system alert, web uses SweetAlert2, and web alerts support up to two buttons.
 - **Database:** use the typed Supabase client (`createClient<Database>` with `database.types.ts`) and infer RPC/table results. Don't hand-write row types or casts.
@@ -71,9 +71,8 @@ apps/mobile/src/
 
 ## Where data comes from
 
-- **Real Supabase:** coupons, auth accounts, deal submissions.
+- **Real Supabase:** deals (list, map, details, submissions), coupons, profile, auth accounts.
 - **On the device:** preferences (AsyncStorage); votes and bookmarks (in-memory `deals-interaction.tsx`, reset on reload).
-- **Mock data:** the deals list, map and details read `MOCK_DEALS`; the profile uses `profileService` mocks. A submitted deal is saved to the database but does not appear in the list yet.
 
 ## Shared UI (`src/components/`)
 
@@ -158,7 +157,7 @@ Helpers:
 - **Expo Go can't connect:** turn off your VPN or try `npx expo start --tunnel`.
 - **Personal data masking (KAN-35):** `authenticated` can no longer select `profiles.first_name` / `last_name` (column grants; `select("*")` on `profiles` fails with `42501`). Read them through `get_my_personal_data_masked()` (starred, e.g. `K*****`, `k****@e****.com`) or `reveal_my_personal_data(p_password)`, which checks the password in the database and returns `status` = `ok`, `invalid_password` or `too_many_attempts` (5 wrong passwords per 15 minutes). The UI is `PersonalDataCard` in the profile. Never log the reveal request. Test with `node --test supabase/tests/personal-data-masking.test.mjs` against local Supabase.
 - **Admin panel (KAN-66):** route `/admin` (linked from `ProfileScreen` for active `is_admin` accounts). `profiles.is_admin`, `is_banned`, `ban_reason`, `banned_at` are readable by the owner via column `SELECT` grants but never client-updatable. Admins review reported/hidden deals (`admin_list_moderation_deals`, `admin_moderate_deal`), manage `brands` and `coupons` via admin RLS policies, and manage users (`admin_list_users`, `admin_set_user_ban`, `admin_set_user_verified`). Banned users are blocked by `private.reject_banned_user()` triggers on `deals`, `deal_reports`, and `deal_votes`. Test with `node --test supabase/tests/admin-panel.test.mjs` against local Supabase.
-- **Optional deal prices (`null` / `undefined` vs `0`):** in `public.deals`, `price` is nullable (`null` = price not specified, e.g. `-30%` or `2+1`; `0` = `"Gratis"`). Always guard with `price != null` before relational comparisons (`>`, `<`, `<=`, `>=`) or `"Gratis"` fallbacks: in JS, `undefined > 0` evaluates to `false` (so an unguarded `price > 0 ? formatPrice(price) : "Gratis"` wrongly labels missing prices as `"Gratis"` — e.g. update `DealDetailsScreen` `handleShare` when connecting it to Supabase), while `null` coerces to `0` (`null >= 0` and `null <= oldPrice` are `true`, which would miscalculate discounts as `100%`). Prefer `PriceTag` or explicit `price === 0` / `price != null` checks.
+- **Optional deal prices (`null` / `undefined` vs `0`):** in `public.deals`, `price` is nullable (`null` = price not specified, e.g. `-30%` or `2+1`; `0` = `"Gratis"`). Always guard with `price != null` before relational comparisons (`>`, `<`, `<=`, `>=`) or `"Gratis"` fallbacks: in JS, `undefined > 0` evaluates to `false` (so an unguarded `price > 0 ? formatPrice(price) : "Gratis"` wrongly labels missing prices as `"Gratis"`), while `null` coerces to `0` (`null >= 0` and `null <= oldPrice` are `true`, which would miscalculate discounts as `100%`). Prefer `PriceTag` or explicit `price === 0` / `price != null` checks.
 
 ## Git
 

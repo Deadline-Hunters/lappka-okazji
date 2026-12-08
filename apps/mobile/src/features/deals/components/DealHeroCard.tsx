@@ -26,7 +26,11 @@ function isSameCalendarDay(a: Date, b: Date) {
   );
 }
 
-function formatValidUntil(isoDate: string) {
+function formatValidUntil(isoDate: string | null) {
+  if (!isoDate) {
+    return null;
+  }
+
   const target = new Date(isoDate);
   if (Number.isNaN(target.getTime())) {
     return null;
