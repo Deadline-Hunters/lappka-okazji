@@ -249,9 +249,12 @@ export type Database = {
           id: string;
           image_url: string | null;
           location_id: string;
+          moderated_at: string | null;
+          moderated_by: string | null;
           moderation_status: Database["public"]["Enums"]["moderation_status"];
           old_price: number | null;
           price: number | null;
+          rejection_reason: string | null;
           title: string;
           updated_at: string;
           valid_until: string | null;
@@ -269,9 +272,12 @@ export type Database = {
           id?: string;
           image_url?: string | null;
           location_id: string;
+          moderated_at?: string | null;
+          moderated_by?: string | null;
           moderation_status?: Database["public"]["Enums"]["moderation_status"];
           old_price?: number | null;
           price?: number | null;
+          rejection_reason?: string | null;
           title: string;
           updated_at?: string;
           valid_until?: string | null;
@@ -288,9 +294,12 @@ export type Database = {
           id?: string;
           image_url?: string | null;
           location_id?: string;
+          moderated_at?: string | null;
+          moderated_by?: string | null;
           moderation_status?: Database["public"]["Enums"]["moderation_status"];
           old_price?: number | null;
           price?: number | null;
+          rejection_reason?: string | null;
           title?: string;
           updated_at?: string;
           valid_until?: string | null;
@@ -315,6 +324,13 @@ export type Database = {
             columns: ["location_id"];
             isOneToOne: false;
             referencedRelation: "locations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "deals_moderated_by_fkey";
+            columns: ["moderated_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
             referencedColumns: ["id"];
           },
         ];
@@ -387,33 +403,60 @@ export type Database = {
       };
       profiles: {
         Row: {
+          age: number | null;
+          ban_reason: string | null;
+          banned_at: string | null;
           created_at: string;
           first_name: string | null;
           id: string;
+          is_admin: boolean;
+          is_banned: boolean;
           is_verified: boolean;
           lappsy_balance: number;
           last_name: string | null;
+          marketing_email_consent: boolean;
+          marketing_email_consent_at: string | null;
+          terms_accepted: boolean;
+          terms_accepted_at: string | null;
           updated_at: string;
           username: string | null;
         };
         ComputedFields: never;
         Insert: {
+          age?: number | null;
+          ban_reason?: string | null;
+          banned_at?: string | null;
           created_at?: string;
           first_name?: string | null;
           id: string;
+          is_admin?: boolean;
+          is_banned?: boolean;
           is_verified?: boolean;
           lappsy_balance?: number;
           last_name?: string | null;
+          marketing_email_consent?: boolean;
+          marketing_email_consent_at?: string | null;
+          terms_accepted?: boolean;
+          terms_accepted_at?: string | null;
           updated_at?: string;
           username?: string | null;
         };
         Update: {
+          age?: number | null;
+          ban_reason?: string | null;
+          banned_at?: string | null;
           created_at?: string;
           first_name?: string | null;
           id?: string;
+          is_admin?: boolean;
+          is_banned?: boolean;
           is_verified?: boolean;
           lappsy_balance?: number;
           last_name?: string | null;
+          marketing_email_consent?: boolean;
+          marketing_email_consent_at?: string | null;
+          terms_accepted?: boolean;
+          terms_accepted_at?: string | null;
           updated_at?: string;
           username?: string | null;
         };
@@ -424,7 +467,104 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      admin_list_moderation_deals: {
+        Args: { p_filter?: string; p_limit?: number; p_offset?: number };
+        Returns: {
+          author_id: string;
+          author_is_banned: boolean;
+          author_username: string;
+          category_emoji: string;
+          category_id: string;
+          category_label: string;
+          confirmations: number;
+          coupon_code: string;
+          created_at: string;
+          denials: number;
+          description: string;
+          discount_label: string;
+          id: string;
+          image_url: string;
+          location_address: string;
+          location_name: string;
+          moderated_at: string;
+          moderation_status: Database["public"]["Enums"]["moderation_status"];
+          old_price: number;
+          price: number;
+          rejection_reason: string;
+          report_reasons: string[];
+          reports_count: number;
+          title: string;
+          valid_until: string;
+        }[];
+      };
+      admin_list_users: {
+        Args: {
+          p_filter?: string;
+          p_limit?: number;
+          p_offset?: number;
+          p_query?: string;
+        };
+        Returns: {
+          ban_reason: string;
+          banned_at: string;
+          created_at: string;
+          deals_count: number;
+          id: string;
+          is_admin: boolean;
+          is_banned: boolean;
+          is_verified: boolean;
+          lappsy_balance: number;
+          username: string;
+        }[];
+      };
+      admin_moderate_deal: {
+        Args: { p_deal_id: string; p_decision: string; p_reason?: string };
+        Returns: Database["public"]["Enums"]["moderation_status"];
+      };
+      admin_set_user_ban: {
+        Args: { p_is_banned: boolean; p_reason?: string; p_user_id: string };
+        Returns: undefined;
+      };
+      admin_set_user_verified: {
+        Args: { p_is_verified: boolean; p_user_id: string };
+        Returns: undefined;
+      };
       contains_profanity: { Args: { p_text: string }; Returns: boolean };
+      deals_in_bounds: {
+        Args: {
+          p_center_lat?: number;
+          p_center_lng?: number;
+          p_limit?: number;
+          p_max_lat: number;
+          p_max_lng: number;
+          p_min_lat: number;
+          p_min_lng: number;
+        };
+        Returns: {
+          address: string;
+          category_id: string;
+          category_label: string;
+          confirmations: number;
+          coupon_code: string;
+          created_at: string;
+          denials: number;
+          description: string;
+          discount_label: string;
+          distance_m: number;
+          emoji: string;
+          id: string;
+          image_url: string;
+          is_mine: boolean;
+          latitude: number;
+          location_id: string;
+          location_name: string;
+          longitude: number;
+          old_price: number;
+          price: number;
+          title: string;
+          valid_until: string;
+        }[];
+      };
       deals_near: {
         Args: {
           p_include_expired?: boolean;

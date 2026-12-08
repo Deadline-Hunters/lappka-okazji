@@ -32,9 +32,10 @@ cd apps/mobile && npx expo install --check  # verify SDK-compatible versions
 ```
 
 - `apps/mobile/src/lib/database.types.ts` is generated, so never edit it by hand. After changing a migration, run `npm run supabase:start` then `npm run db:types`, and commit the regenerated file.
-- `npm run db:types:check` regenerates the types in memory and exits non-zero if the committed file is stale; it never writes to the file. CI runs it in `.github/workflows/db-types.yml`, but only when the database or the types file changes.
-- CI (`.github/workflows/ci.yml`) runs `npm ci`, then `format:check`, `lint` and `typecheck` on every PR and on pushes to `develop`, `test` and `main`.
-- The pre-commit hook runs `lint-staged` (Prettier check on the staged files), then `git diff --check --cached`, then `npm run lint` and `npm run typecheck`. Don't skip it.
+- `npm run db:types:check` regenerates the types in memory and exits non-zero if the committed file is stale; it never writes to the file. CI runs it before the Supabase tests in `.github/workflows/supabase-tests.yml`.
+- CI (`.github/workflows/ci.yml`) runs formatting, lint, type checks and mobile tests on every PR and on pushes to `develop`, `test` and `main`. The Supabase workflow runs the types check and integration tests together when database-related files, dependencies or the workflow change.
+- The pre-commit hook runs `lint-staged` (Prettier check on the staged files), `git diff --check --cached`, mobile tests, lint and typecheck. Don't skip it.
+- `npm run test:all` runs mobile and Supabase tests; the Supabase tests require local Supabase with seed data (`npm run supabase:start` and `npm run supabase:reset`).
 - Run `format`, `lint` and `typecheck` before calling a task done.
 
 ## Rules
@@ -52,9 +53,9 @@ cd apps/mobile && npx expo install --check  # verify SDK-compatible versions
 
 ```text
 apps/mobile/src/
-├── app/          # Expo Router: (tabs)/, auth, add-deal, deals/[id]
+├── app/          # Expo Router: (tabs)/, auth, add-deal, admin, deals/[id]
 ├── components/   # shared UI
-├── features/     # auth, coupons, deals (with form/), map, preferences, profile
+├── features/     # admin, auth, coupons, deals (with form/), map, preferences, profile
 ├── lib/          # supabase, auth session, alert, format, geo, search, db types
 └── theme/        # colors, spacing, radius, shadows
 ```
@@ -120,13 +121,18 @@ Helpers:
   - Never set CSS `position` on marker elements.
   - OpenFreeMap "liberty" defaults to English labels, so they are overridden with `name:pl`.
 - Ruled out, so don't re-propose them: `react-native-maps` (OSM returns 403 in Expo Go), `expo-maps` (Google only, no Expo Go), native MapLibre RN (needs a dev build), CARTO basemaps (needs a key).
+- **Pins load per visible area (KAN-60/61):** `DealsMap` reports its bounds through `onBoundsChange` after load and every `moveend`. `useViewportDeals` debounces (300 ms), pads the area by 50%, cancels outdated requests and calls the `deals_in_bounds` RPC (300 pins, one extra row means "Przybliż mapę…"). It skips the request while the view stays inside a complete loaded area, and reloads the view when the signed-in account changes. Markers are updated by id, so unchanged pins are not redrawn. Deals from the shared live store (e.g. just published) are merged in when they fall inside the loaded area. Test with `node --test apps/mobile/src/features/map/viewportBounds.test.mjs` and `docker exec -i supabase_db_lappkaOkazji psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/deals_in_bounds.sql`.
+- Map code layout: decisions live in pure functions, and hooks and components only wire them up.
+  - `MapScreen.tsx` composes `useMapDeals` (viewport pins + live deals, search and category filter, markers), `useMapCamera` / `useFitResults` (camera targets, fitting the camera to results), `useDealFocus` (opening a deal from another screen via `?dealId=…&focusNonce=…`) and `MapNotices`.
+  - `DealsMap.tsx` (DOM component) uses `loadMapLibre.ts` (CDN + SRI) and `mapElements.ts` (pin CSS and DOM elements).
+  - Pure helpers: `camera.ts` (targets, MapLibre camera command, when to fit results), `markerDiff.ts` (which pins to redraw), `viewportBounds.ts` (areas, live-deal merge) and `mapDeals.ts` (filter, markers, focus target). All except `mapDeals.ts` have no runtime imports, so they run under `node --test`.
 - `LogBox.ignoreLogs(["DomWebView.injectJavaScript"])` in the root layout works around an SDK 58 bug. Leave it in.
 
 ## Auth & accounts
 
 - Email/password through Supabase. Local email signups require a six-digit confirmation code; view messages in the Mailpit UI at <http://127.0.0.1:54324>. The seeded users are already confirmed. After changing `supabase/config.toml`, restart Supabase with `npm run supabase:stop` and `npm run supabase:start`; a database reset is not needed.
 - Registration profiles (KAN-47): the `auth.users` trigger copies optional `first_name`, `last_name` and `username` metadata into a new profile; otherwise it generates a unique username. Existing profiles are not overwritten. Test with `node --test supabase/tests/registration-profile.test.mjs` and `docker exec -i supabase_db_lappkaOkazji psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/registration_profile.sql` against local Supabase.
-- Dev login shortcut: the auth screen has a `[DEV] Zaloguj` button that signs in as the first seeded user (`kamil.seed@example.com` / `password`). It needs a running local Supabase (`npm run supabase:reset` loads the seed).
+- Dev login shortcut: the auth screen has a `[DEV] Zaloguj` button that signs in as the first seeded user (`kamil.seed@example.com` / `password`, seeded as `is_admin = true`). It needs a running local Supabase (`npm run supabase:reset` loads the seed).
 - Session storage: on Android and iOS, the Supabase session is encrypted with AES-GCM in AsyncStorage, with the key in SecureStore. Existing plaintext sessions are migrated on first access; do not remove the old value before the encrypted write succeeds. SecureStore is unavailable on web, so the existing browser storage is retained there. Token auto-refresh follows the native app's foreground state.
 - Logout (KAN-48): logout clears the Supabase session, in-memory screen state and local app data, including preferences. Native AsyncStorage is cleared in bulk; on web, only keys prefixed `lappka.` or `lappka:` are removed after Supabase clears its own session keys. New web app data must use one of those prefixes. Persistent session and pending-logout markers keep cleanup retryable after a restart; remove them only after cleanup succeeds. `SIGNED_OUT` also initiates cleanup when it did not originate from the logout button.
 - Guest mode (KAN-63): „Kontynuuj jako gość” lets people browse without an account (`isGuest` in `useAuthSession()`). Wrap every action that needs an account (voting, bookmarking, adding deals) with `useRequireAccount()` from `@/lib/auth-session`. An account action opens auth without discarding the guest's current screen; after sign-in or email confirmation, navigation returns there. Update the allowlist in `auth-navigation.ts` when adding routes that can be restored after sign-in.
@@ -144,8 +150,13 @@ Helpers:
 - **Windows line endings:** with `core.autocrlf=true`, files are checked out with CRLF, and Prettier (which expects LF) flags them. The hook then rejects files you edited. Run `npm run format`, or `npx prettier --write <files>`, before committing. To check without rewriting, use `npx prettier --check --end-of-line auto .`.
 - **Several clones on one machine:** Metro's cache is shared between clones. If the map fails with `Unable to resolve "../<other-clone>/…/DealsMap.tsx"`, restart with `cd apps/mobile && npx expo start --clear`. `npm run mobile -- --clear` does not forward the flag.
 - **Alerts:** import `Alert` from `@/lib/alert`, not `react-native`. Native platforms use the system alert; web uses SweetAlert2. Web alerts support up to two buttons.
+- **Email confirmation:** local email signups require a six-digit confirmation code. View messages in the Mailpit UI at `http://127.0.0.1:54324`. After changing `supabase/config.toml`, restart Supabase with `npm run supabase:stop` and `npm run supabase:start`; a database reset is not needed. The seeded users are already confirmed.
+- **Registration profiles (KAN-47):** the `auth.users` trigger copies optional `first_name`, `last_name` and `username` metadata into a new profile; otherwise it generates a unique username. Existing profiles are not overwritten. Test with `node --test supabase/tests/registration-profile.test.mjs` and `docker exec -i supabase_db_lappkaOkazji psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/registration_profile.sql` against local Supabase.
+- **Seed regression:** run `node --test supabase/tests/seed.test.mjs` against local Supabase to check fresh seeded users, repeat loading, and profile recovery. It temporarily deletes seeded users and related rows inside a rolled-back transaction, so run it when those rows are not in use.
+- **Guest mode (KAN-63):** „Kontynuuj jako gość” lets people browse without an account (`isGuest` in `useAuthSession()`). Wrap every action that needs an account (voting, bookmarking, adding deals) with `useRequireAccount()` from `@/lib/auth-session`. An account action opens auth without discarding the guest's current screen; after sign-in or email confirmation, navigation returns there. Update the allowlist in `auth-navigation.ts` when adding routes that can be restored after sign-in.
 - **Expo Go can't connect:** turn off your VPN or try `npx expo start --tunnel`.
 - **Personal data masking (KAN-35):** `authenticated` can no longer select `profiles.first_name` / `last_name` (column grants; `select("*")` on `profiles` fails with `42501`). Read them through `get_my_personal_data_masked()` (starred, e.g. `K*****`, `k****@e****.com`) or `reveal_my_personal_data(p_password)`, which checks the password in the database and returns `status` = `ok`, `invalid_password` or `too_many_attempts` (5 wrong passwords per 15 minutes). The UI is `PersonalDataCard` in the profile. Never log the reveal request. Test with `node --test supabase/tests/personal-data-masking.test.mjs` against local Supabase.
+- **Admin panel (KAN-66):** route `/admin` (linked from `ProfileScreen` for active `is_admin` accounts). `profiles.is_admin`, `is_banned`, `ban_reason`, `banned_at` are readable by the owner via column `SELECT` grants but never client-updatable. Admins review reported/hidden deals (`admin_list_moderation_deals`, `admin_moderate_deal`), manage `brands` and `coupons` via admin RLS policies, and manage users (`admin_list_users`, `admin_set_user_ban`, `admin_set_user_verified`). Banned users are blocked by `private.reject_banned_user()` triggers on `deals`, `deal_reports`, and `deal_votes`. Test with `node --test supabase/tests/admin-panel.test.mjs` against local Supabase.
 - **Optional deal prices (`null` / `undefined` vs `0`):** in `public.deals`, `price` is nullable (`null` = price not specified, e.g. `-30%` or `2+1`; `0` = `"Gratis"`). Always guard with `price != null` before relational comparisons (`>`, `<`, `<=`, `>=`) or `"Gratis"` fallbacks: in JS, `undefined > 0` evaluates to `false` (so an unguarded `price > 0 ? formatPrice(price) : "Gratis"` wrongly labels missing prices as `"Gratis"`), while `null` coerces to `0` (`null >= 0` and `null <= oldPrice` are `true`, which would miscalculate discounts as `100%`). Prefer `PriceTag` or explicit `price === 0` / `price != null` checks.
 
 ## Git

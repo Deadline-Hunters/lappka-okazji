@@ -40,7 +40,7 @@ insert into auth.users (
     crypt('password', gen_salt('bf')),
     now(),
     '{"provider":"email","providers":["email"]}'::jsonb,
-    '{"first_name":"Kamil","last_name":"Kowalski","username":"Kamil_PK"}'::jsonb,
+    '{"first_name":"Kamil","last_name":"Kowalski","age":24,"terms_accepted":true,"marketing_email_consent":false,"username":"Kamil_PK"}'::jsonb,
     '2025-01-15T10:00:00Z',
     now(),
     '',
@@ -57,7 +57,7 @@ insert into auth.users (
     crypt('password', gen_salt('bf')),
     now(),
     '{"provider":"email","providers":["email"]}'::jsonb,
-    '{"first_name":"Anna","last_name":"Nowak","username":"ania_nowak"}'::jsonb,
+    '{"first_name":"Anna","last_name":"Nowak","age":27,"terms_accepted":true,"marketing_email_consent":false,"username":"ania_nowak"}'::jsonb,
     '2025-02-03T09:30:00Z',
     now(),
     '',
@@ -74,7 +74,7 @@ insert into auth.users (
     crypt('password', gen_salt('bf')),
     now(),
     '{"provider":"email","providers":["email"]}'::jsonb,
-    '{"first_name":"Piotr","last_name":"Wiśniewski","username":"piotr_w"}'::jsonb,
+    '{"first_name":"Piotr","last_name":"Wiśniewski","age":30,"terms_accepted":true,"marketing_email_consent":false,"username":"piotr_w"}'::jsonb,
     '2025-03-21T14:15:00Z',
     now(),
     '',
@@ -91,7 +91,7 @@ insert into auth.users (
     crypt('password', gen_salt('bf')),
     now(),
     '{"provider":"email","providers":["email"]}'::jsonb,
-    '{"first_name":"Zofia","last_name":"Lewandowska","username":"zofia_l"}'::jsonb,
+    '{"first_name":"Zofia","last_name":"Lewandowska","age":23,"terms_accepted":true,"marketing_email_consent":false,"username":"zofia_l"}'::jsonb,
     '2025-04-08T18:45:00Z',
     now(),
     '',
@@ -168,11 +168,21 @@ insert into auth.identities (
   )
 on conflict (provider_id, provider) do nothing;
 
-insert into public.profiles (id) values
-  ('11111111-1111-1111-1111-111111111111'),
-  ('11111111-1111-1111-1111-111111111112'),
-  ('11111111-1111-1111-1111-111111111113'),
-  ('11111111-1111-1111-1111-111111111114')
+insert into public.profiles (
+  id,
+  first_name,
+  last_name,
+  username,
+  age,
+  terms_accepted,
+  terms_accepted_at,
+  marketing_email_consent,
+  marketing_email_consent_at
+) values
+  ('11111111-1111-1111-1111-111111111111', 'Kamil', 'Kowalski', 'Kamil_PK', 24, true, now(), false, null),
+  ('11111111-1111-1111-1111-111111111112', 'Anna', 'Nowak', 'ania_nowak', 27, true, now(), false, null),
+  ('11111111-1111-1111-1111-111111111113', 'Piotr', 'Wiśniewski', 'piotr_w', 30, true, now(), false, null),
+  ('11111111-1111-1111-1111-111111111114', 'Zofia', 'Lewandowska', 'zofia_l', 23, true, now(), false, null)
 on conflict (id) do nothing;
 
 update public.profiles p
@@ -180,31 +190,35 @@ set
   first_name = v.first_name,
   last_name = v.last_name,
   username = v.username,
+  is_admin = v.is_admin,
   is_verified = v.is_verified,
+  is_banned = false,
+  ban_reason = null,
+  banned_at = null,
   lappsy_balance = v.lappsy_balance,
   created_at = v.created_at
 from (values
   (
     '11111111-1111-1111-1111-111111111111'::uuid,
-    'Kamil', 'Kowalski', 'Kamil_PK', true, 150,
+    'Kamil', 'Kowalski', 'Kamil_PK', true, true, 150,
     '2025-01-15T10:00:00Z'::timestamptz
   ),
   (
     '11111111-1111-1111-1111-111111111112'::uuid,
-    'Anna', 'Nowak', 'ania_nowak', true, 80,
+    'Anna', 'Nowak', 'ania_nowak', false, true, 80,
     '2025-02-03T09:30:00Z'::timestamptz
   ),
   (
     '11111111-1111-1111-1111-111111111113'::uuid,
-    'Piotr', 'Wiśniewski', 'piotr_w', false, 30,
+    'Piotr', 'Wiśniewski', 'piotr_w', false, false, 30,
     '2025-03-21T14:15:00Z'::timestamptz
   ),
   (
     '11111111-1111-1111-1111-111111111114'::uuid,
-    'Zofia', 'Lewandowska', 'zofia_l', true, 210,
+    'Zofia', 'Lewandowska', 'zofia_l', false, true, 210,
     '2025-04-08T18:45:00Z'::timestamptz
   )
-) as v(id, first_name, last_name, username, is_verified, lappsy_balance, created_at)
+) as v(id, first_name, last_name, username, is_admin, is_verified, lappsy_balance, created_at)
 where p.id = v.id;
 
 -- Categories ----------------------------------------------------------------
@@ -828,6 +842,40 @@ insert into public.deals (
     0,
     'pending',
     now() - interval '30 minutes'
+  ),
+  (
+    '40000000-0000-0000-0000-000000000098',
+    '11111111-1111-1111-1111-111111111113',
+    '10000000-0000-0000-0000-000000000002',
+    'jedzenie',
+    'Ser żółty w plastrach 1+1 gratis',
+    'Promocja z kartą sklepu na wybrane opakowania.',
+    6.99,
+    13.98,
+    '-50%',
+    null,
+    date_trunc('day', now()) + interval '2 days' + interval '21 hours',
+    1,
+    2,
+    'in_moderation',
+    now() - interval '2 hours'
+  ),
+  (
+    '40000000-0000-0000-0000-000000000099',
+    '11111111-1111-1111-1111-111111111113',
+    '10000000-0000-0000-0000-000000000001',
+    'kawa',
+    'Kawa mrożona za 1 zł (podejrzana)',
+    'Zgłoszone przez społeczność jako nieaktualne w tym punkcie.',
+    1.00,
+    11.99,
+    '-92%',
+    null,
+    date_trunc('day', now()) + interval '1 day' + interval '21 hours',
+    0,
+    4,
+    'needs_approval',
+    now() - interval '4 hours'
   )
 on conflict (id) do update set
   created_by = excluded.created_by,
@@ -901,3 +949,14 @@ insert into public.bookmarked_deals (user_id, deal_id, created_at) values
   ('11111111-1111-1111-1111-111111111113', '40000000-0000-0000-0000-000000000007', now() - interval '1 day'),
   ('11111111-1111-1111-1111-111111111113', '40000000-0000-0000-0000-000000000013', now() - interval '75 minutes')
 on conflict (user_id, deal_id) do nothing;
+
+-- Deal reports --------------------------------------------------------------
+
+insert into public.deal_reports (deal_id, user_id, reason, created_at) values
+  ('40000000-0000-0000-0000-000000000098', '11111111-1111-1111-1111-111111111114', 'W tym sklepie promocja obowiązuje tylko na inny gramaturą ser.', now() - interval '90 minutes'),
+  ('40000000-0000-0000-0000-000000000099', '11111111-1111-1111-1111-111111111111', 'Nieaktualna cena przy kasie', now() - interval '3 hours'),
+  ('40000000-0000-0000-0000-000000000099', '11111111-1111-1111-1111-111111111112', 'Ekspres nie działa, brak kawy mrożonej', now() - interval '2 hours'),
+  ('40000000-0000-0000-0000-000000000099', '11111111-1111-1111-1111-111111111114', 'Fake / błędna lokalizacja', now() - interval '1 hour')
+on conflict (deal_id, user_id) do update set
+  reason = excluded.reason,
+  created_at = excluded.created_at;

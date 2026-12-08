@@ -1,14 +1,14 @@
-import { router, useLocalSearchParams } from "expo-router";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { router } from "expo-router";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Image,
   Keyboard,
   Linking,
   Pressable,
   StyleSheet,
-  Text,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useRequireAccount } from "@/lib/auth-session";
 import { FilterChips } from "@/components/FilterChips";
@@ -17,182 +17,74 @@ import { IconButton } from "@/components/IconButton";
 import { SearchBar } from "@/components/SearchBar";
 import {
   categoryFilterOptions,
-  categoryFilterSuffix,
-  matchesCategory,
-  quickCategoryOptions,
   type CategoryFilter,
 } from "@/features/deals/categories";
 import { useDealsInteraction } from "@/features/deals/deals-interaction";
-import { matchesDealSearch } from "@/features/deals/search";
-import { useLiveDeals } from "@/features/deals/services/dealSubmissionService";
-import { useCategoryFilter } from "@/features/deals/useCategoryFilter";
-import { CATEGORIES, discountPercent, isFresh } from "@/features/deals/types";
-import { DEFAULT_CENTER, type LatLng } from "@/lib/geo";
+import type { Deal } from "@/features/deals/types";
+import { DEFAULT_CENTER } from "@/lib/geo";
 import { colors, radius, spacing } from "@/theme";
 
 import { DealPreviewCard } from "./DealPreviewCard";
 import DealsMap from "./DealsMap";
-import type { CameraTarget, MapMarker, Vote } from "./types";
+import { MapNotices } from "./MapNotices";
+import { emptyResultsMessage } from "./mapDeals";
+import { mapShadow } from "./mapStyles";
+import type { Vote } from "./types";
+import { useDealFocus } from "./useDealFocus";
+import { useFitResults, useMapCamera, USER_ZOOM } from "./useMapCamera";
+import { useMapDeals } from "./useMapDeals";
 import { useUserLocation } from "./useUserLocation";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-
-const USER_ZOOM = 16;
-// Wait until the user stops typing before moving the camera to the search results.
-const SEARCH_CAMERA_DELAY_MS = 500;
-
-function emptyResultsMessage(query: string, category: CategoryFilter) {
-  const inCategory = categoryFilterSuffix(category);
-  return query
-    ? `Brak okazji pasujących do „${query}”${inCategory}.`
-    : `Brak okazji${inCategory}.`;
-}
 
 export function MapScreen() {
-  const [camera, setCamera] = useState<CameraTarget | null>(null);
-  const flyTo = useCallback((location: LatLng, zoom?: number) => {
-    setCamera((previous) => ({
-      ...location,
-      zoom,
-      id: (previous?.id ?? 0) + 1,
-    }));
-  }, []);
-  const fitTo = useCallback((points: LatLng[]) => {
-    const latitudes = points.map((point) => point.latitude);
-    const longitudes = points.map((point) => point.longitude);
-    const southWest = {
-      latitude: Math.min(...latitudes),
-      longitude: Math.min(...longitudes),
-    };
-    const northEast = {
-      latitude: Math.max(...latitudes),
-      longitude: Math.max(...longitudes),
-    };
-    setCamera((previous) => ({
-      latitude: (southWest.latitude + northEast.latitude) / 2,
-      longitude: (southWest.longitude + northEast.longitude) / 2,
-      bounds: { southWest, northEast },
-      id: (previous?.id ?? 0) + 1,
-    }));
-  }, []);
-  const { dealId: focusedDealIdParam, focusNonce } = useLocalSearchParams<{
-    dealId?: string | string[];
-    focusNonce?: string | string[];
-  }>();
-  const focusedDealId = Array.isArray(focusedDealIdParam)
-    ? focusedDealIdParam[0]
-    : focusedDealIdParam;
-  const resolvedFocusNonce = Array.isArray(focusNonce)
-    ? focusNonce[0]
-    : focusNonce;
-
+  const { camera, flyTo, showResults } = useMapCamera();
   const { location, status, refresh } = useUserLocation();
+  const {
+    viewport,
+    deals,
+    liveDeals,
+    visibleDeals,
+    markers,
+    categoryOptions,
+    query,
+    setQuery,
+    trimmedQuery,
+    category,
+    setCategory,
+    favorites,
+    hasFavorites,
+    isFiltering,
+    shouldFitResults,
+    filterKey,
+  } = useMapDeals();
   const [selectedDealId, setSelectedDealId] = useState<string | null>(null);
-  const [query, setQuery] = useState("");
-  const { category, setCategory, isDefault, favorites, hasFavorites } =
-    useCategoryFilter();
   const [filtersVisible, setFiltersVisible] = useState(false);
   const { votes, toggleVote } = useDealsInteraction();
   const requireAccount = useRequireAccount();
   const hasCenteredOnUser = useRef(false);
-  const lastHandledFocusKey = useRef<string | null>(null);
 
-  const {
-    deals,
-    isLoading: dealsLoading,
-    error: dealsError,
-    refreshDeals,
-  } = useLiveDeals(location);
-  const visibleDeals = useMemo(
-    () =>
-      deals.filter(
-        (deal) =>
-          matchesCategory(deal, category, favorites) &&
-          matchesDealSearch(deal, query),
-      ),
-    [deals, query, category, favorites],
-  );
-  const categoryOptions = useMemo(
-    () => quickCategoryOptions(deals, category, hasFavorites),
-    [deals, category, hasFavorites],
-  );
   // A deal hidden by the search or the category filter also closes its card.
   const selectedDeal =
     visibleDeals.find((deal) => deal.id === selectedDealId) ?? null;
-  const trimmedQuery = query.trim();
-  const isFiltering = trimmedQuery !== "" || category !== "all";
-  // The default "Ulubione" filter doesn't move the camera; the map still starts on the user.
-  const shouldFitResults =
-    trimmedQuery !== "" || (category !== "all" && !isDefault);
 
-  // Bring the results into view - they can be outside the visible part of the map.
-  useEffect(() => {
-    if (!shouldFitResults || visibleDeals.length === 0) return;
+  useFitResults(shouldFitResults, filterKey, visibleDeals, showResults);
 
-    const timer = setTimeout(() => {
-      if (visibleDeals.length === 1) {
-        flyTo(visibleDeals[0].location, USER_ZOOM);
-      } else {
-        fitTo(visibleDeals.map((deal) => deal.location));
-      }
-    }, SEARCH_CAMERA_DELAY_MS);
-    return () => clearTimeout(timer);
-  }, [shouldFitResults, visibleDeals, flyTo, fitTo]);
-
-  const markers = useMemo<MapMarker[]>(
-    () =>
-      visibleDeals.map((deal) => {
-        const category = CATEGORIES[deal.category];
-        const discount = discountPercent(deal);
-        return {
-          id: deal.id,
-          latitude: deal.location.latitude,
-          longitude: deal.location.longitude,
-          emoji: category.emoji,
-          color: category.color,
-          label:
-            deal.price === 0
-              ? "Gratis"
-              : discount
-                ? `-${discount}%`
-                : deal.badgeText,
-          fresh: isFresh(deal),
-        };
-      }),
-    [visibleDeals],
+  const handleFocus = useCallback(
+    (deal: Deal) => {
+      // An opened deal wins over the first jump to the user's position.
+      hasCenteredOnUser.current = true;
+      setSelectedDealId(deal.id);
+      flyTo(deal.location, USER_ZOOM);
+    },
+    [flyTo],
   );
-
-  // Focus and select a deal when opened from another screen (e.g. "Pokaż na mapie" in DealDetailsScreen).
-  useEffect(() => {
-    if (!focusedDealId) return;
-
-    const focusKey = `${focusedDealId}:${resolvedFocusNonce ?? ""}`;
-    if (lastHandledFocusKey.current === focusKey) return;
-
-    const targetDeal = deals.find((item) => item.id === focusedDealId);
-    if (!targetDeal) return;
-
-    lastHandledFocusKey.current = focusKey;
-    hasCenteredOnUser.current = true;
-
-    if (!matchesCategory(targetDeal, category, favorites)) {
-      setCategory("all");
-    }
-    if (!matchesDealSearch(targetDeal, query)) {
-      setQuery("");
-    }
-
-    setSelectedDealId(targetDeal.id);
-    flyTo(targetDeal.location, USER_ZOOM);
-  }, [
-    focusedDealId,
-    resolvedFocusNonce,
+  useDealFocus({
     deals,
-    category,
-    favorites,
-    query,
+    liveDeals,
+    filter: { query, category, favorites },
     setCategory,
-    flyTo,
-  ]);
+    setQuery,
+    onFocus: handleFocus,
+  });
 
   // Center the map on the user once their position is first known.
   useEffect(() => {
@@ -242,8 +134,8 @@ export function MapScreen() {
     if (fresh) {
       flyTo(fresh, USER_ZOOM);
     }
-    await refreshDeals(fresh ?? location ?? DEFAULT_CENTER);
-  }, [refresh, refreshDeals, location, flyTo]);
+    // The camera move reports new bounds, which loads the deals there.
+  }, [refresh, location, flyTo]);
 
   // One vote per deal: tapping the same button again takes the vote back.
   const handleVote = useCallback(
@@ -258,6 +150,12 @@ export function MapScreen() {
 
   const insets = useSafeAreaInsets();
 
+  const showEmptyMessage =
+    !viewport.isLoading &&
+    viewport.area !== null &&
+    isFiltering &&
+    visibleDeals.length === 0;
+
   return (
     <View style={styles.container}>
       <View style={styles.mapArea}>
@@ -270,6 +168,7 @@ export function MapScreen() {
           onMarkerPress={handleMarkerPress}
           onMapPress={handleMapPress}
           onOpenUrl={handleOpenUrl}
+          onBoundsChange={viewport.onBoundsChange}
           dom={{ style: styles.map, scrollEnabled: false }}
         />
 
@@ -293,35 +192,18 @@ export function MapScreen() {
           />
 
           <View style={styles.overlayRow}>
-            <View style={styles.notices}>
-              {dealsError ? (
-                <Pressable
-                  onPress={() => void refreshDeals(location ?? DEFAULT_CENTER)}
-                  style={styles.notice}
-                  accessibilityRole="button"
-                  accessibilityLabel="Spróbuj ponownie pobrać okazje"
-                >
-                  <Text style={styles.noticeErrorText}>
-                    {dealsError} Dotknij, aby odświeżyć.
-                  </Text>
-                </Pressable>
-              ) : !dealsLoading && isFiltering && visibleDeals.length === 0 ? (
-                <View style={styles.notice} pointerEvents="none">
-                  <Text style={styles.noticeText}>
-                    {emptyResultsMessage(trimmedQuery, category)}
-                  </Text>
-                </View>
-              ) : null}
-              {status === "denied" || status === "unavailable" ? (
-                <View style={styles.notice} pointerEvents="none">
-                  <Text style={styles.noticeText}>
-                    {status === "denied"
-                      ? "Brak zgody na lokalizację - pokazujemy centrum Krakowa."
-                      : "Nie udało się ustalić lokalizacji - pokazujemy centrum Krakowa."}
-                  </Text>
-                </View>
-              ) : null}
-            </View>
+            <MapNotices
+              error={viewport.error}
+              onRetry={() => void viewport.refresh()}
+              emptyMessage={
+                showEmptyMessage
+                  ? emptyResultsMessage(trimmedQuery, category)
+                  : null
+              }
+              hasMore={viewport.hasMore}
+              isLoading={viewport.isLoading}
+              locationStatus={status}
+            />
 
             <View style={styles.controlsCol}>
               <IconButton
@@ -396,13 +278,6 @@ export function MapScreen() {
   );
 }
 
-const shadow = {
-  shadowColor: "#000",
-  shadowOpacity: 0.12,
-  shadowRadius: 6,
-  shadowOffset: { width: 0, height: 2 },
-} as const;
-
 const styles = StyleSheet.create({
   container: {
     flex: 1,
@@ -440,29 +315,6 @@ const styles = StyleSheet.create({
   controlsCol: {
     gap: spacing.sm,
   },
-  notices: {
-    flex: 1,
-    gap: spacing.sm,
-    pointerEvents: "box-none",
-  },
-  notice: {
-    alignSelf: "flex-start",
-    backgroundColor: colors.surface,
-    borderRadius: radius.md,
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.md,
-    elevation: 3,
-    ...shadow,
-  },
-  noticeText: {
-    fontSize: 13,
-    color: colors.text,
-  },
-  noticeErrorText: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: colors.danger,
-  },
   preview: {
     position: "absolute",
     left: spacing.lg,
@@ -477,7 +329,7 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     backgroundColor: colors.surfaceMuted,
     elevation: 4,
-    ...shadow,
+    ...mapShadow,
   },
   previewImage: {
     width: "100%",

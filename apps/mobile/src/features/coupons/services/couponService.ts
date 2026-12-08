@@ -25,6 +25,16 @@ const COUPON_SELECT = `
   categories!coupons_category_id_fkey ( emoji, label )
 `;
 
+let couponsVersion = 0;
+
+export function getCouponsVersion() {
+  return couponsVersion;
+}
+
+export function markCouponsStale() {
+  couponsVersion += 1;
+}
+
 /**
  * Fetches affiliate coupons from Supabase.
  *

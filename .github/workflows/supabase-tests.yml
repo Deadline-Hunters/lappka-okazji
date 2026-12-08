@@ -1,12 +1,15 @@
-name: DB types
+name: Supabase tests
 
-# Only run when the database definition (or the checker itself) changes.
 on:
   pull_request:
     paths:
       - "supabase/**"
+      - "package.json"
+      - "package-lock.json"
       - "apps/mobile/src/lib/database.types.ts"
+      - "scripts/db-types.mjs"
       - ".github/workflows/db-types.yml"
+      - ".github/workflows/supabase-tests.yml"
   push:
     branches:
       - develop
@@ -14,21 +17,25 @@ on:
       - main
     paths:
       - "supabase/**"
+      - "package.json"
+      - "package-lock.json"
       - "apps/mobile/src/lib/database.types.ts"
+      - "scripts/db-types.mjs"
       - ".github/workflows/db-types.yml"
+      - ".github/workflows/supabase-tests.yml"
 
 permissions:
   contents: read
 
 concurrency:
-  group: db-types-${{ github.workflow }}-${{ github.ref }}
+  group: supabase-tests-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  check:
-    name: Check generated DB types
+  integration:
+    name: Supabase integration tests
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
 
     steps:
       - name: Checkout repository
@@ -44,11 +51,16 @@ jobs:
         run: npm ci
 
       - name: Start Supabase
-        run: npx supabase start
+        id: start-supabase
+        run: npm run supabase:start
 
-      - name: Check generated types
+      - name: Check generated DB types
         run: npm run db:types:check
+
+      - name: Run Supabase tests
+        if: ${{ !cancelled() && steps.start-supabase.outcome == 'success' }}
+        run: npm run test:supabase
 
       - name: Stop Supabase
         if: always()
-        run: npx supabase stop --no-backup
+        run: npm run supabase:stop

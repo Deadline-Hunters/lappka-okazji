@@ -16,7 +16,9 @@ export interface IPreferencesService {
  * `supabase.from('preferences').select().eq('user_id', uid).single()` / `.upsert(...)`.
  */
 export class LocalPreferencesService implements IPreferencesService {
-  private readonly pendingWrites = new Set<Promise<void>>();
+  // Tail of the write queue: every save starts only after the previous one
+  // settled, so storage always ends up with the last value that was requested.
+  private writeQueue: Promise<void> = Promise.resolve();
 
   async getPreferences(): Promise<UserPreferencesDto> {
     const stored = await AsyncStorage.getItem(STORAGE_KEY);
@@ -34,20 +36,23 @@ export class LocalPreferencesService implements IPreferencesService {
   }
 
   savePreferences(preferences: UserPreferencesDto): Promise<void> {
-    const write = AsyncStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify(preferences),
+    // Serialize the snapshot now, so later mutations cannot leak into this write.
+    const serialized = JSON.stringify(preferences);
+    const write = this.writeQueue.then(() =>
+      AsyncStorage.setItem(STORAGE_KEY, serialized),
     );
-    this.pendingWrites.add(write);
-    void write.then(
-      () => this.pendingWrites.delete(write),
-      () => this.pendingWrites.delete(write),
-    );
+    // A failed write must not block the writes queued behind it.
+    this.writeQueue = write.catch(() => undefined);
     return write;
   }
 
   async waitForPendingWrites(): Promise<void> {
-    await Promise.allSettled(this.pendingWrites);
+    // Writes may be queued while waiting, so wait until the queue stays idle.
+    let tail: Promise<void>;
+    do {
+      tail = this.writeQueue;
+      await tail;
+    } while (tail !== this.writeQueue);
   }
 }
 

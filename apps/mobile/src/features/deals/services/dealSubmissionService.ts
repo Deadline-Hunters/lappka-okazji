@@ -124,7 +124,7 @@ function toDealCategory(categoryId: string): DealCategory {
     : "inne";
 }
 
-function resolveDealImageUrl(
+export function resolveDealImageUrl(
   imagePathOrUrl: string | null | undefined,
 ): string | undefined {
   if (!imagePathOrUrl) return undefined;
@@ -174,7 +174,8 @@ function mapDealRow(
   };
 }
 
-function mapDealsNearRow(row: DealsNearRow): Deal {
+// Also used by the map for `deals_in_bounds` rows, which have the same columns (KAN-61).
+export function mapDealsNearRow(row: DealsNearRow): Deal {
   return mapDealRow(row, {
     name: row.location_name,
     address: row.address,
@@ -304,6 +305,19 @@ export async function fetchApprovedDeals(
       inFlightTarget = null;
     }
   }
+}
+
+/**
+ * Reads the shared live deals store without fetching anything. The map uses it
+ * for deals published in this session and for focusing a deal from another
+ * screen (KAN-61).
+ */
+export function useLiveDealsSnapshot(): readonly Deal[] {
+  return useSyncExternalStore(
+    subscribeDeals,
+    getLiveDealsState,
+    getLiveDealsState,
+  ).deals;
 }
 
 /**
@@ -496,6 +510,9 @@ function resolveImageFormat(
 function mapSubmissionErrorMessage(code?: string, rawMessage?: string): string {
   const msg = (rawMessage ?? "").toLowerCase();
 
+  if (msg.includes("account is banned")) {
+    return "Twoje konto zostało zablokowane i nie może publikować okazji.";
+  }
   if (msg.includes("prohibited words")) {
     return PROFANITY_ERROR_MESSAGE;
   }
