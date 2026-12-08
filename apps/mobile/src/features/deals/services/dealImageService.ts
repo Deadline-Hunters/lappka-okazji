@@ -99,6 +99,13 @@ export async function uploadDealImage(
   return { path: filePath, publicUrl };
 }
 
+function logCleanupFailure(path: string, error: unknown): void {
+  console.error("[dealImageService] Failed to cleanup deal image:", {
+    path,
+    error,
+  });
+}
+
 /**
  * Removes an uploaded image from `deal-images` if database insertion fails.
  */
@@ -109,15 +116,9 @@ export async function deleteDealImage(path: string): Promise<void> {
       .remove([path]);
 
     if (error) {
-      console.error("[dealImageService] Failed to cleanup deal image:", {
-        path,
-        error,
-      });
+      logCleanupFailure(path, error);
     }
   } catch (err) {
-    console.error("[dealImageService] Failed to cleanup deal image:", {
-      path,
-      error: err,
-    });
+    logCleanupFailure(path, err);
   }
 }
