@@ -6,6 +6,9 @@ on:
       - "supabase/**"
       - "package.json"
       - "package-lock.json"
+      - "apps/mobile/src/lib/database.types.ts"
+      - "scripts/db-types.mjs"
+      - ".github/workflows/db-types.yml"
       - ".github/workflows/supabase-tests.yml"
   push:
     branches:
@@ -16,6 +19,9 @@ on:
       - "supabase/**"
       - "package.json"
       - "package-lock.json"
+      - "apps/mobile/src/lib/database.types.ts"
+      - "scripts/db-types.mjs"
+      - ".github/workflows/db-types.yml"
       - ".github/workflows/supabase-tests.yml"
 
 permissions:
@@ -45,9 +51,14 @@ jobs:
         run: npm ci
 
       - name: Start Supabase
+        id: start-supabase
         run: npm run supabase:start
 
+      - name: Check generated DB types
+        run: npm run db:types:check
+
       - name: Run Supabase tests
+        if: ${{ !cancelled() && steps.start-supabase.outcome == 'success' }}
         run: npm run test:supabase
 
       - name: Stop Supabase
