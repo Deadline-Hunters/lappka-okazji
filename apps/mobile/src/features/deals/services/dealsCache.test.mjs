@@ -360,3 +360,73 @@ test("shared singleton helpers record and clear live deals state", () => {
     error: null,
   });
 });
+
+test("tracks superseded request count and invokes onSuperseded with diagnostics", async () => {
+  const cache = createDealsCache();
+  const supersededEvents = [];
+  const deferreds = [];
+
+  const load = () => {
+    const deferred = createDeferred();
+    deferreds.push(deferred);
+    return deferred.promise;
+  };
+
+  assert.equal(cache.getSupersededCount(), 0);
+
+  // 1. Superseded by a newer fetch (resolves late)
+  const p1 = cache.fetch(CENTER_A, {
+    minRefetchDistanceMeters: MIN_REFETCH_DISTANCE_METERS,
+    distanceInMeters: approxDistanceMeters,
+    load,
+    errorMessage: ERROR_MESSAGE,
+    onSuperseded: (info) => supersededEvents.push(info),
+  });
+
+  // 2. Superseded by a forced refresh (rejects late)
+  const p2 = cache.fetch(CENTER_B, {
+    minRefetchDistanceMeters: MIN_REFETCH_DISTANCE_METERS,
+    distanceInMeters: approxDistanceMeters,
+    load,
+    errorMessage: ERROR_MESSAGE,
+    onSuperseded: (info) => supersededEvents.push(info),
+  });
+
+  const p3 = cache.fetch(CENTER_B, {
+    force: true,
+    minRefetchDistanceMeters: MIN_REFETCH_DISTANCE_METERS,
+    distanceInMeters: approxDistanceMeters,
+    load,
+    errorMessage: ERROR_MESSAGE,
+    onSuperseded: (info) => supersededEvents.push(info),
+  });
+
+  deferreds[2].resolve([makeDeal("fresh")]);
+  await p3;
+
+  deferreds[0].resolve([makeDeal("stale-resolve")]);
+  await p1;
+
+  deferreds[1].reject(new Error("aborted"));
+  await p2;
+
+  assert.equal(cache.getSupersededCount(), 2);
+  assert.deepEqual(supersededEvents, [
+    {
+      requestId: 1,
+      activeRequestId: 3,
+      center: CENTER_A,
+      aborted: true,
+    },
+    {
+      requestId: 2,
+      activeRequestId: 3,
+      center: CENTER_B,
+      aborted: true,
+    },
+  ]);
+
+  // 3. Clear resets supersededCount after settled fetches
+  cache.clear();
+  assert.equal(cache.getSupersededCount(), 0);
+});

@@ -1,7 +1,7 @@
-import { DEFAULT_CENTER } from "@/lib/geo";
+import { DEFAULT_CENTER, type LatLng } from "@/lib/geo";
 import { supabase } from "@/lib/supabase";
 
-import type { Deal } from "../types";
+import type { Deal, DealCategory } from "../types";
 import {
   getCalculatedExpirationDate,
   type DealFormData,
@@ -10,10 +10,27 @@ import { PROFANITY_ERROR_MESSAGE } from "../validation/profanity";
 import { deleteDealImage, uploadDealImage } from "./dealImageService";
 import { recordSubmittedDeal } from "./dealsCache";
 import { fetchApprovedDeals } from "./dealsService";
+import {
+  executeDealSubmission,
+  type SubmitDealRpcArgs,
+} from "./dealSubmissionFlow";
 
 export type SubmitDealResult = {
   dealId: string;
   imageUrl?: string;
+};
+
+type PreparedDealSubmission = {
+  category: DealCategory;
+  title: string;
+  description?: string;
+  storeName: string;
+  storeAddress: string;
+  dealCoordinates: LatLng;
+  price?: number;
+  discountLabel?: string;
+  validUntilIso: string | null;
+  rpcArgs: Omit<SubmitDealRpcArgs, "p_image_url">;
 };
 
 function mapSubmissionErrorMessage(code?: string, rawMessage?: string): string {
@@ -49,77 +66,84 @@ export async function submitDeal(
   formData: DealFormData,
   userId: string,
 ): Promise<SubmitDealResult> {
-  let uploadedPath: string | null = null;
-  let publicImageUrl: string | undefined;
+  return executeDealSubmission<PreparedDealSubmission>({
+    imageUri: formData.imageUri,
+    prepareSubmission: () => {
+      if (!formData.category) {
+        throw new Error(mapSubmissionErrorMessage("22023"));
+      }
 
-  try {
-    if (formData.imageUri) {
-      const uploadResult = await uploadDealImage(formData.imageUri, userId);
-      uploadedPath = uploadResult.path;
-      publicImageUrl = uploadResult.publicUrl;
-    }
+      const validUntilDate = getCalculatedExpirationDate(
+        formData.expirationType,
+        formData.customDays,
+      );
+      const validUntilIso = validUntilDate
+        ? validUntilDate.toISOString()
+        : null;
+      const price = formData.offerMode === "price" ? formData.price : undefined;
+      const discountLabel =
+        formData.offerMode === "discount" && formData.discountPercentage != null
+          ? `-${formData.discountPercentage}%`
+          : undefined;
+      const title = formData.title.trim();
+      const description = formData.description.trim() || undefined;
+      const storeName = formData.storeName.trim();
+      const storeAddress = formData.storeAddress.trim();
+      const dealCoordinates = formData.location ?? DEFAULT_CENTER;
 
-    const validUntilDate = getCalculatedExpirationDate(
-      formData.expirationType,
-      formData.customDays,
-    );
+      return {
+        category: formData.category,
+        title,
+        description,
+        storeName,
+        storeAddress,
+        dealCoordinates,
+        price,
+        discountLabel,
+        validUntilIso,
+        rpcArgs: {
+          p_category_id: formData.category,
+          p_title: title,
+          p_valid_until: validUntilIso ?? undefined,
+          p_price: price,
+          p_discount_label: discountLabel,
+          p_location_id: formData.selectedStoreId || undefined,
+          p_location_name: storeName || undefined,
+          p_location_address: storeAddress || undefined,
+          p_location_latitude: formData.location?.latitude,
+          p_location_longitude: formData.location?.longitude,
+          p_description: description,
+        },
+      };
+    },
+    uploadImage: (imageUri) => uploadDealImage(imageUri, userId),
+    insertDeal: (prepared, imagePath) =>
+      supabase.rpc("submit_deal", {
+        ...prepared.rpcArgs,
+        p_image_url: imagePath,
+      }),
+    deleteImage: deleteDealImage,
+    mapRpcError: mapSubmissionErrorMessage,
+    onPersisted: ({ dealId, publicImageUrl, prepared }) => {
+      const optimisticDeal: Deal = {
+        id: dealId,
+        title: prepared.title,
+        description: prepared.description,
+        storeName: prepared.storeName,
+        address: prepared.storeAddress,
+        category: prepared.category,
+        location: prepared.dealCoordinates,
+        price: prepared.price,
+        badgeText: prepared.discountLabel,
+        imageUrl: publicImageUrl,
+        validUntil: prepared.validUntilIso,
+        createdAt: new Date().toISOString(),
+        confirmations: 0,
+        denials: 0,
+      };
 
-    const price = formData.offerMode === "price" ? formData.price : undefined;
-    const discountLabel =
-      formData.offerMode === "discount" && formData.discountPercentage != null
-        ? `-${formData.discountPercentage}%`
-        : undefined;
-
-    const { data: dealId, error } = await supabase.rpc("submit_deal", {
-      // validateAll() guarantees category, storeName, and location before submission.
-      p_category_id: formData.category!,
-      p_title: formData.title.trim(),
-      p_valid_until: validUntilDate ? validUntilDate.toISOString() : undefined,
-      p_price: price,
-      p_discount_label: discountLabel,
-      p_location_id: formData.selectedStoreId || undefined,
-      p_location_name: formData.storeName.trim() || undefined,
-      p_location_address: formData.storeAddress.trim() || undefined,
-      p_location_latitude: formData.location?.latitude,
-      p_location_longitude: formData.location?.longitude,
-      p_description: formData.description.trim() || undefined,
-      p_image_url: uploadedPath ?? undefined,
-    });
-
-    if (error) {
-      throw new Error(mapSubmissionErrorMessage(error.code, error.message));
-    }
-
-    const dealCoordinates = formData.location ?? DEFAULT_CENTER;
-    const optimisticDeal: Deal = {
-      id: dealId,
-      title: formData.title.trim(),
-      description: formData.description.trim() || undefined,
-      storeName: formData.storeName.trim(),
-      address: formData.storeAddress.trim(),
-      category: formData.category!,
-      location: dealCoordinates,
-      price: price,
-      badgeText: discountLabel,
-      imageUrl: publicImageUrl,
-      validUntil: validUntilDate ? validUntilDate.toISOString() : null,
-      createdAt: new Date().toISOString(),
-      confirmations: 0,
-      denials: 0,
-    };
-
-    recordSubmittedDeal(optimisticDeal);
-
-    void fetchApprovedDeals(dealCoordinates, { force: true });
-
-    return {
-      dealId,
-      imageUrl: publicImageUrl,
-    };
-  } catch (error) {
-    if (uploadedPath) {
-      await deleteDealImage(uploadedPath);
-    }
-    throw error;
-  }
+      recordSubmittedDeal(optimisticDeal);
+      void fetchApprovedDeals(prepared.dealCoordinates, { force: true });
+    },
+  });
 }

@@ -136,6 +136,14 @@ export async function fetchApprovedDeals(
     onError: (err) => {
       console.error("[dealsService] Failed to fetch deals_near:", err);
     },
+    onSuperseded: (info) => {
+      if (__DEV__) {
+        console.debug(
+          "[dealsService] Ignored superseded deals_near request:",
+          info,
+        );
+      }
+    },
     load: async (target, signal) => {
       const { data, error } = await supabase
         .rpc("deals_near", {
@@ -226,7 +234,13 @@ export async function fetchDealById(
     .overrideTypes<DealByIdRow, { merge: false }>();
 
   if (error) {
-    if (!options?.signal?.aborted) {
+    if (options?.signal?.aborted) {
+      if (__DEV__) {
+        console.debug("[dealsService] Aborted superseded deal by id request:", {
+          dealId,
+        });
+      }
+    } else {
       console.error("[dealsService] Failed to fetch deal by id:", error);
     }
     throw new Error(
