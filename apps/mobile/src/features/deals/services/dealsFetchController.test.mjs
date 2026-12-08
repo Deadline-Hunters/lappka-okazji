@@ -1,0 +1,339 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { createDealsFetchController } from "./dealsFetchController.ts";
+
+const CENTER_A = { latitude: 50.0617, longitude: 19.9373 };
+const CENTER_B = { latitude: 50.08, longitude: 19.96 };
+const CENTER_A_NEARBY = { latitude: 50.0618, longitude: 19.9374 };
+const MIN_REFETCH_DISTANCE_METERS = 300;
+const ERROR_MESSAGE = "Failed to load deals";
+
+function approxDistanceMeters(a, b) {
+  const latDiff = (a.latitude - b.latitude) * 111_000;
+  const lngDiff = (a.longitude - b.longitude) * 71_500;
+  return Math.hypot(latDiff, lngDiff);
+}
+
+function makeDeal(id, title = `Deal ${id}`) {
+  return {
+    id,
+    title,
+    storeName: "Test Store",
+    address: "Test Address",
+    category: "inne",
+    location: CENTER_A,
+    validUntil: null,
+    createdAt: "2026-12-08T12:00:00.000Z",
+    confirmations: 0,
+    denials: 0,
+  };
+}
+
+function createDeferred() {
+  let resolve;
+  let reject;
+  const promise = new Promise((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+test("newer request wins when an older request resolves later", async () => {
+  const controller = createDealsFetchController();
+  const deferreds = [];
+  const signals = [];
+  const loadCalls = [];
+  let listenerCalls = 0;
+
+  const unsubscribe = controller.subscribe(() => {
+    listenerCalls += 1;
+  });
+
+  const load = (center, signal) => {
+    const deferred = createDeferred();
+    deferreds.push(deferred);
+    signals.push(signal);
+    loadCalls.push(center);
+    return deferred.promise;
+  };
+
+  const firstPromise = controller.fetch(CENTER_A, {
+    minRefetchDistanceMeters: MIN_REFETCH_DISTANCE_METERS,
+    distanceInMeters: approxDistanceMeters,
+    load,
+    errorMessage: ERROR_MESSAGE,
+  });
+
+  const secondPromise = controller.fetch(CENTER_B, {
+    minRefetchDistanceMeters: MIN_REFETCH_DISTANCE_METERS,
+    distanceInMeters: approxDistanceMeters,
+    load,
+    errorMessage: ERROR_MESSAGE,
+  });
+
+  assert.equal(signals[0].aborted, true);
+  assert.equal(signals[1].aborted, false);
+
+  const dealA = makeDeal("a1", "Stale A");
+  const dealB = makeDeal("b1", "Fresh B");
+
+  deferreds[1].resolve([dealB]);
+  const secondResult = await secondPromise;
+  assert.deepEqual(secondResult, [dealB]);
+  assert.deepEqual(controller.getState(), {
+    deals: [dealB],
+    isLoading: false,
+    error: null,
+  });
+
+  const notificationsAfterSecond = listenerCalls;
+  deferreds[0].resolve([dealA]);
+  const firstResult = await firstPromise;
+
+  assert.deepEqual(firstResult, [dealB]);
+  assert.equal(listenerCalls, notificationsAfterSecond);
+  assert.deepEqual(controller.getState(), {
+    deals: [dealB],
+    isLoading: false,
+    error: null,
+  });
+
+  // Confirm lastFetchedCenter stayed CENTER_B (non-forced fetch at CENTER_B hits cache).
+  const cachedResult = await controller.fetch(CENTER_B, {
+    minRefetchDistanceMeters: MIN_REFETCH_DISTANCE_METERS,
+    distanceInMeters: approxDistanceMeters,
+    load,
+    errorMessage: ERROR_MESSAGE,
+  });
+  assert.deepEqual(cachedResult, [dealB]);
+  assert.equal(loadCalls.length, 2);
+
+  unsubscribe();
+});
+
+test("older request resolving first does not commit or end loading while newer request is pending", async () => {
+  const controller = createDealsFetchController();
+  const deferreds = [];
+
+  const load = () => {
+    const deferred = createDeferred();
+    deferreds.push(deferred);
+    return deferred.promise;
+  };
+
+  const firstPromise = controller.fetch(CENTER_A, {
+    minRefetchDistanceMeters: MIN_REFETCH_DISTANCE_METERS,
+    distanceInMeters: approxDistanceMeters,
+    load,
+    errorMessage: ERROR_MESSAGE,
+  });
+
+  const secondPromise = controller.fetch(CENTER_B, {
+    minRefetchDistanceMeters: MIN_REFETCH_DISTANCE_METERS,
+    distanceInMeters: approxDistanceMeters,
+    load,
+    errorMessage: ERROR_MESSAGE,
+  });
+
+  const dealA = makeDeal("a1", "Stale A");
+  const dealB = makeDeal("b1", "Fresh B");
+
+  deferreds[0].resolve([dealA]);
+  const firstResult = await firstPromise;
+  assert.deepEqual(firstResult, []);
+  assert.deepEqual(controller.getState(), {
+    deals: [],
+    isLoading: true,
+    error: null,
+  });
+
+  deferreds[1].resolve([dealB]);
+  const secondResult = await secondPromise;
+  assert.deepEqual(secondResult, [dealB]);
+  assert.deepEqual(controller.getState(), {
+    deals: [dealB],
+    isLoading: false,
+    error: null,
+  });
+});
+
+test("older request failing does not overwrite newer result or invoke onError", async () => {
+  const controller = createDealsFetchController();
+  const deferreds = [];
+  const errors = [];
+
+  const load = () => {
+    const deferred = createDeferred();
+    deferreds.push(deferred);
+    return deferred.promise;
+  };
+
+  const firstPromise = controller.fetch(CENTER_A, {
+    minRefetchDistanceMeters: MIN_REFETCH_DISTANCE_METERS,
+    distanceInMeters: approxDistanceMeters,
+    load,
+    errorMessage: ERROR_MESSAGE,
+    onError: (err) => errors.push(err),
+  });
+
+  const secondPromise = controller.fetch(CENTER_B, {
+    minRefetchDistanceMeters: MIN_REFETCH_DISTANCE_METERS,
+    distanceInMeters: approxDistanceMeters,
+    load,
+    errorMessage: ERROR_MESSAGE,
+    onError: (err) => errors.push(err),
+  });
+
+  const dealB = makeDeal("b1", "Fresh B");
+  deferreds[1].resolve([dealB]);
+  await secondPromise;
+
+  deferreds[0].reject(new Error("aborted or failed late"));
+  const firstResult = await firstPromise;
+
+  assert.deepEqual(firstResult, [dealB]);
+  assert.deepEqual(errors, []);
+  assert.deepEqual(controller.getState(), {
+    deals: [dealB],
+    isLoading: false,
+    error: null,
+  });
+});
+
+test("forced refresh supersedes an in-flight request for the same center", async () => {
+  const controller = createDealsFetchController();
+  const deferreds = [];
+  const signals = [];
+
+  const load = (_center, signal) => {
+    const deferred = createDeferred();
+    deferreds.push(deferred);
+    signals.push(signal);
+    return deferred.promise;
+  };
+
+  const firstPromise = controller.fetch(CENTER_A, {
+    minRefetchDistanceMeters: MIN_REFETCH_DISTANCE_METERS,
+    distanceInMeters: approxDistanceMeters,
+    load,
+    errorMessage: ERROR_MESSAGE,
+  });
+
+  const forcedPromise = controller.fetch(CENTER_A, {
+    force: true,
+    minRefetchDistanceMeters: MIN_REFETCH_DISTANCE_METERS,
+    distanceInMeters: approxDistanceMeters,
+    load,
+    errorMessage: ERROR_MESSAGE,
+  });
+
+  assert.equal(deferreds.length, 2);
+  assert.equal(signals[0].aborted, true);
+  assert.equal(signals[1].aborted, false);
+
+  const staleDeal = makeDeal("stale", "Stale");
+  const freshDeal = makeDeal("fresh", "Fresh");
+
+  deferreds[1].resolve([freshDeal]);
+  await forcedPromise;
+
+  deferreds[0].resolve([staleDeal]);
+  await firstPromise;
+
+  assert.deepEqual(controller.getState(), {
+    deals: [freshDeal],
+    isLoading: false,
+    error: null,
+  });
+});
+
+test("concurrent non-forced requests within minRefetchDistanceMeters share the in-flight request", async () => {
+  const controller = createDealsFetchController();
+  const deferred = createDeferred();
+  let loadCount = 0;
+
+  const load = () => {
+    loadCount += 1;
+    return deferred.promise;
+  };
+
+  const p1 = controller.fetch(CENTER_A, {
+    minRefetchDistanceMeters: MIN_REFETCH_DISTANCE_METERS,
+    distanceInMeters: approxDistanceMeters,
+    load,
+    errorMessage: ERROR_MESSAGE,
+  });
+
+  const p2 = controller.fetch(CENTER_A_NEARBY, {
+    minRefetchDistanceMeters: MIN_REFETCH_DISTANCE_METERS,
+    distanceInMeters: approxDistanceMeters,
+    load,
+    errorMessage: ERROR_MESSAGE,
+  });
+
+  assert.equal(loadCount, 1);
+
+  const deal = makeDeal("d1");
+  deferred.resolve([deal]);
+
+  const [r1, r2] = await Promise.all([p1, p2]);
+  assert.deepEqual(r1, [deal]);
+  assert.deepEqual(r2, [deal]);
+});
+
+test("clear and recordSubmittedDeal invalidate older in-flight requests", async () => {
+  const controller = createDealsFetchController();
+
+  // Case 1: clear() invalidates an in-flight fetch.
+  const clearDeferred = createDeferred();
+  let clearSignal;
+  const clearFetchPromise = controller.fetch(CENTER_A, {
+    minRefetchDistanceMeters: MIN_REFETCH_DISTANCE_METERS,
+    distanceInMeters: approxDistanceMeters,
+    load: (_center, signal) => {
+      clearSignal = signal;
+      return clearDeferred.promise;
+    },
+    errorMessage: ERROR_MESSAGE,
+  });
+
+  controller.clear();
+  assert.equal(clearSignal.aborted, true);
+
+  clearDeferred.resolve([makeDeal("stale-after-clear")]);
+  await clearFetchPromise;
+
+  assert.deepEqual(controller.getState(), {
+    deals: [],
+    isLoading: true,
+    error: null,
+  });
+
+  // Case 2: recordSubmittedDeal() invalidates an in-flight fetch.
+  const submitDeferred = createDeferred();
+  let submitSignal;
+  const submitFetchPromise = controller.fetch(CENTER_A, {
+    minRefetchDistanceMeters: MIN_REFETCH_DISTANCE_METERS,
+    distanceInMeters: approxDistanceMeters,
+    load: (_center, signal) => {
+      submitSignal = signal;
+      return submitDeferred.promise;
+    },
+    errorMessage: ERROR_MESSAGE,
+  });
+
+  const submittedDeal = makeDeal("submitted", "Just Published");
+  controller.recordSubmittedDeal(submittedDeal);
+  assert.equal(submitSignal.aborted, true);
+
+  submitDeferred.resolve([makeDeal("stale-before-submit")]);
+  await submitFetchPromise;
+
+  assert.deepEqual(controller.getState(), {
+    deals: [submittedDeal],
+    isLoading: false,
+    error: null,
+  });
+});

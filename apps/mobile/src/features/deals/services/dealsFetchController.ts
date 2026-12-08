@@ -1,0 +1,192 @@
+import type { LatLng } from "@/lib/geo";
+
+import type { Deal } from "../types";
+
+export type LiveDealsState = {
+  deals: Deal[];
+  isLoading: boolean;
+  error: string | null;
+};
+
+export type FetchDealsParams = {
+  force?: boolean;
+  minRefetchDistanceMeters: number;
+  distanceInMeters: (a: LatLng, b: LatLng) => number;
+  load: (center: LatLng, signal: AbortSignal) => Promise<readonly Deal[]>;
+  errorMessage: string;
+  onError?: (error: unknown) => void;
+};
+
+export function createDealsFetchController() {
+  let liveState: LiveDealsState = {
+    deals: [],
+    isLoading: true,
+    error: null,
+  };
+  let hasLoadedFromDb = false;
+  let lastFetchedCenter: LatLng | null = null;
+  let inFlightFetch: Promise<Deal[]> | null = null;
+  let inFlightTarget: LatLng | null = null;
+  let inFlightController: AbortController | null = null;
+  let activeRequestId = 0;
+  const sessionSubmittedDeals = new Map<string, Deal>();
+  const listeners = new Set<() => void>();
+
+  function notifyListeners() {
+    for (const listener of listeners) {
+      listener();
+    }
+  }
+
+  function mergeDealsWithSession(baseDeals: readonly Deal[]): Deal[] {
+    const byId = new Map<string, Deal>();
+
+    for (const [id, submitted] of sessionSubmittedDeals) {
+      byId.set(id, submitted);
+    }
+
+    for (const deal of baseDeals) {
+      sessionSubmittedDeals.delete(deal.id);
+      byId.set(deal.id, deal);
+    }
+
+    return Array.from(byId.values());
+  }
+
+  return {
+    getState(): LiveDealsState {
+      return liveState;
+    },
+
+    subscribe(listener: () => void): () => void {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+
+    clear(): void {
+      activeRequestId += 1;
+      inFlightController?.abort();
+      inFlightController = null;
+      hasLoadedFromDb = false;
+      lastFetchedCenter = null;
+      inFlightFetch = null;
+      inFlightTarget = null;
+      sessionSubmittedDeals.clear();
+      liveState = {
+        deals: [],
+        isLoading: true,
+        error: null,
+      };
+      notifyListeners();
+    },
+
+    recordSubmittedDeal(deal: Deal): void {
+      activeRequestId += 1;
+      inFlightController?.abort();
+      inFlightController = null;
+      inFlightFetch = null;
+      inFlightTarget = null;
+      sessionSubmittedDeals.set(deal.id, deal);
+      liveState = {
+        deals: [deal, ...liveState.deals.filter((d) => d.id !== deal.id)],
+        isLoading: false,
+        error: null,
+      };
+      notifyListeners();
+    },
+
+    async fetch(center: LatLng, params: FetchDealsParams): Promise<Deal[]> {
+      const {
+        force = false,
+        minRefetchDistanceMeters,
+        distanceInMeters,
+        load,
+        errorMessage,
+        onError,
+      } = params;
+
+      if (
+        !force &&
+        hasLoadedFromDb &&
+        lastFetchedCenter &&
+        distanceInMeters(lastFetchedCenter, center) < minRefetchDistanceMeters
+      ) {
+        return liveState.deals;
+      }
+
+      if (
+        !force &&
+        inFlightFetch &&
+        inFlightTarget &&
+        distanceInMeters(inFlightTarget, center) < minRefetchDistanceMeters
+      ) {
+        return inFlightFetch;
+      }
+
+      activeRequestId += 1;
+      const requestId = activeRequestId;
+      inFlightController?.abort();
+      const controller = new AbortController();
+      inFlightController = controller;
+      inFlightTarget = center;
+
+      const nextIsLoading = !hasLoadedFromDb ? true : liveState.isLoading;
+      if (liveState.isLoading !== nextIsLoading || liveState.error !== null) {
+        liveState = {
+          ...liveState,
+          isLoading: nextIsLoading,
+          error: null,
+        };
+        notifyListeners();
+      }
+
+      const request = (async () => {
+        try {
+          const dbDeals = await load(center, controller.signal);
+
+          if (requestId !== activeRequestId) {
+            return liveState.deals;
+          }
+
+          hasLoadedFromDb = true;
+          lastFetchedCenter = center;
+          liveState = {
+            deals: mergeDealsWithSession(dbDeals),
+            isLoading: false,
+            error: null,
+          };
+          notifyListeners();
+          return liveState.deals;
+        } catch (err) {
+          if (requestId !== activeRequestId) {
+            return liveState.deals;
+          }
+
+          onError?.(err);
+          liveState = {
+            deals: hasLoadedFromDb
+              ? liveState.deals
+              : mergeDealsWithSession([]),
+            isLoading: false,
+            error: errorMessage,
+          };
+          notifyListeners();
+          return liveState.deals;
+        }
+      })();
+
+      inFlightFetch = request;
+      try {
+        return await request;
+      } finally {
+        if (inFlightFetch === request) {
+          inFlightFetch = null;
+          inFlightTarget = null;
+          inFlightController = null;
+        }
+      }
+    },
+  };
+}
