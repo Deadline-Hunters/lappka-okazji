@@ -26,7 +26,7 @@ export type Deal = {
   location: LatLng;
   price?: number;
   oldPrice?: number;
-  validUntil: string;
+  validUntil: string | null;
   createdAt: string;
   confirmations: number;
   denials: number;

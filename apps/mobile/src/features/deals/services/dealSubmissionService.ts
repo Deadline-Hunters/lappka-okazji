@@ -18,16 +18,6 @@ const DEALS_FETCH_LIMIT = 500;
 const MIN_REFETCH_DISTANCE_METERS = 300;
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-// DealPreviewCard expects a valid ISO string for `validUntil`; DB stores real `null` for "Nie dotyczy".
-const NO_EXPIRATION_FALLBACK_ISO = new Date(
-  2099,
-  11,
-  31,
-  23,
-  59,
-  59,
-  999,
-).toISOString();
 
 type DealsNearRow =
   Database["public"]["Functions"]["deals_near"]["Returns"][number];
@@ -143,29 +133,56 @@ function resolveDealImageUrl(
     .publicUrl;
 }
 
-function mapDealsNearRow(row: DealsNearRow): Deal {
+type DealFieldsRow = {
+  id: string;
+  title: string;
+  description: string | null;
+  category_id: string;
+  price: number | null;
+  old_price: number | null;
+  discount_label: string | null;
+  coupon_code: string | null;
+  image_url: string | null;
+  valid_until: string | null;
+  created_at: string;
+  confirmations: number;
+  denials: number;
+};
+
+function mapDealRow(
+  row: DealFieldsRow,
+  store: { name: string; address: string | null; location: LatLng },
+): Deal {
   return {
     id: row.id,
     title: row.title,
     description: row.description ?? undefined,
-    storeName: row.location_name,
-    address: row.address ?? "",
+    storeName: store.name,
+    address: store.address ?? "",
     category: toDealCategory(row.category_id),
-    location: {
-      latitude: row.latitude,
-      longitude: row.longitude,
-    },
+    location: store.location,
     // `null` in DB means no price was specified; PriceTag checks `price != null` and shows `0` as "Gratis".
     price: row.price ?? undefined,
     oldPrice: row.old_price ?? undefined,
     badgeText: row.discount_label ?? undefined,
     couponCode: row.coupon_code ?? undefined,
     imageUrl: resolveDealImageUrl(row.image_url),
-    validUntil: row.valid_until || NO_EXPIRATION_FALLBACK_ISO,
+    validUntil: row.valid_until ?? null,
     createdAt: row.created_at,
     confirmations: row.confirmations,
     denials: row.denials,
   };
+}
+
+function mapDealsNearRow(row: DealsNearRow): Deal {
+  return mapDealRow(row, {
+    name: row.location_name,
+    address: row.address,
+    location: {
+      latitude: row.latitude,
+      longitude: row.longitude,
+    },
+  });
 }
 
 function mergeDealsWithSession(baseDeals: readonly Deal[]): Deal[] {
@@ -359,25 +376,11 @@ export async function fetchDealById(dealId: string): Promise<Deal | null> {
     return null;
   }
 
-  return {
-    id: data.id,
-    title: data.title,
-    description: data.description ?? undefined,
-    storeName: data.locations.name,
-    address: data.locations.address ?? "",
-    category: toDealCategory(data.category_id),
+  return mapDealRow(data, {
+    name: data.locations.name,
+    address: data.locations.address,
     location: coords,
-    // `null` in DB means no price was specified; PriceTag checks `price != null` and shows `0` as "Gratis".
-    price: data.price ?? undefined,
-    oldPrice: data.old_price ?? undefined,
-    badgeText: data.discount_label ?? undefined,
-    couponCode: data.coupon_code ?? undefined,
-    imageUrl: resolveDealImageUrl(data.image_url),
-    validUntil: data.valid_until || NO_EXPIRATION_FALLBACK_ISO,
-    createdAt: data.created_at,
-    confirmations: data.confirmations,
-    denials: data.denials,
-  };
+  });
 }
 
 type DealByIdState = {
@@ -629,9 +632,7 @@ export async function submitDeal(
       price: price,
       badgeText: discountLabel,
       imageUrl: publicImageUrl,
-      validUntil: validUntilDate
-        ? validUntilDate.toISOString()
-        : NO_EXPIRATION_FALLBACK_ISO,
+      validUntil: validUntilDate ? validUntilDate.toISOString() : null,
       createdAt: new Date().toISOString(),
       confirmations: 0,
       denials: 0,
