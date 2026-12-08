@@ -10,6 +10,10 @@ import {
   type DealFormData,
 } from "../validation/dealFormValidation";
 import { PROFANITY_ERROR_MESSAGE } from "../validation/profanity";
+import {
+  createDealsFetchController,
+  type LiveDealsState,
+} from "./dealsFetchController";
 import { parsePostgisPoint } from "./postgisPoint";
 
 const MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
@@ -64,58 +68,13 @@ export type SubmitDealResult = {
   imageUrl?: string;
 };
 
-type LiveDealsState = {
-  deals: Deal[];
-  isLoading: boolean;
-  error: string | null;
-};
-
-let liveState: LiveDealsState = {
-  deals: [],
-  isLoading: true,
-  error: null,
-};
-let hasLoadedFromDb = false;
-let lastFetchedCenter: LatLng | null = null;
-let inFlightFetch: Promise<Deal[]> | null = null;
-let inFlightTarget: LatLng | null = null;
-let storeEpoch = 0;
-const sessionSubmittedDeals = new Map<string, Deal>();
-const dealsListeners = new Set<() => void>();
-
-function notifyDealsListeners() {
-  for (const listener of dealsListeners) {
-    listener();
-  }
-}
-
-function subscribeDeals(listener: () => void) {
-  dealsListeners.add(listener);
-  return () => {
-    dealsListeners.delete(listener);
-  };
-}
-
-function getLiveDealsState(): LiveDealsState {
-  return liveState;
-}
+const liveDealsController = createDealsFetchController();
 
 /**
  * Clears all in-memory deal caches on logout or session reset (KAN-48).
  */
 export function clearLiveDealsCache(): void {
-  storeEpoch += 1;
-  hasLoadedFromDb = false;
-  lastFetchedCenter = null;
-  inFlightFetch = null;
-  inFlightTarget = null;
-  sessionSubmittedDeals.clear();
-  liveState = {
-    deals: [],
-    isLoading: true,
-    error: null,
-  };
-  notifyDealsListeners();
+  liveDealsController.clear();
 }
 
 function toDealCategory(categoryId: string): DealCategory {
@@ -186,21 +145,6 @@ export function mapDealsNearRow(row: DealsNearRow): Deal {
   });
 }
 
-function mergeDealsWithSession(baseDeals: readonly Deal[]): Deal[] {
-  const byId = new Map<string, Deal>();
-
-  for (const [id, submitted] of sessionSubmittedDeals) {
-    byId.set(id, submitted);
-  }
-
-  for (const deal of baseDeals) {
-    sessionSubmittedDeals.delete(deal.id);
-    byId.set(deal.id, deal);
-  }
-
-  return Array.from(byId.values());
-}
-
 /**
  * Fetches approved deals near `center` from Supabase (`deals_near` RPC).
  * Shares a single in-flight request across concurrent callers and skips redundant GPS jitter refetches.
@@ -209,102 +153,33 @@ export async function fetchApprovedDeals(
   center: LatLng = DEFAULT_CENTER,
   options?: { force?: boolean },
 ): Promise<Deal[]> {
-  const force = options?.force ?? false;
-
-  if (
-    !force &&
-    hasLoadedFromDb &&
-    lastFetchedCenter &&
-    distanceInMeters(lastFetchedCenter, center) < MIN_REFETCH_DISTANCE_METERS
-  ) {
-    return liveState.deals;
-  }
-
-  if (
-    inFlightFetch &&
-    inFlightTarget &&
-    distanceInMeters(inFlightTarget, center) < MIN_REFETCH_DISTANCE_METERS
-  ) {
-    return inFlightFetch;
-  }
-
-  const fetchEpoch = storeEpoch;
-  inFlightTarget = center;
-
-  if (!hasLoadedFromDb && (!liveState.isLoading || liveState.error !== null)) {
-    liveState = {
-      ...liveState,
-      isLoading: true,
-      error: null,
-    };
-    notifyDealsListeners();
-  }
-
-  const request = (async () => {
-    try {
-      const { data, error } = await supabase.rpc("deals_near", {
-        p_latitude: center.latitude,
-        p_longitude: center.longitude,
-        p_radius_m: DEALS_FETCH_RADIUS_METERS,
-        p_include_expired: false,
-        p_limit: DEALS_FETCH_LIMIT,
-      });
-
-      if (fetchEpoch !== storeEpoch) {
-        return liveState.deals;
-      }
+  return liveDealsController.fetch(center, {
+    force: options?.force,
+    minRefetchDistanceMeters: MIN_REFETCH_DISTANCE_METERS,
+    distanceInMeters,
+    errorMessage:
+      "Nie udało się pobrać okazji z okolicy. Sprawdź połączenie i spróbuj ponownie.",
+    onError: (err) => {
+      console.error("[dealSubmissionService] Failed to fetch deals_near:", err);
+    },
+    load: async (target, signal) => {
+      const { data, error } = await supabase
+        .rpc("deals_near", {
+          p_latitude: target.latitude,
+          p_longitude: target.longitude,
+          p_radius_m: DEALS_FETCH_RADIUS_METERS,
+          p_include_expired: false,
+          p_limit: DEALS_FETCH_LIMIT,
+        })
+        .abortSignal(signal);
 
       if (error) {
-        console.error(
-          "[dealSubmissionService] Failed to fetch deals_near:",
-          error,
-        );
-        liveState = {
-          deals: hasLoadedFromDb ? liveState.deals : mergeDealsWithSession([]),
-          isLoading: false,
-          error:
-            "Nie udało się pobrać okazji z okolicy. Sprawdź połączenie i spróbuj ponownie.",
-        };
-        notifyDealsListeners();
-        return liveState.deals;
+        throw error;
       }
 
-      hasLoadedFromDb = true;
-      lastFetchedCenter = center;
-      const dbDeals = (data ?? []).map(mapDealsNearRow);
-      liveState = {
-        deals: mergeDealsWithSession(dbDeals),
-        isLoading: false,
-        error: null,
-      };
-      notifyDealsListeners();
-      return liveState.deals;
-    } catch (err) {
-      if (fetchEpoch !== storeEpoch) {
-        return liveState.deals;
-      }
-
-      console.error("[dealSubmissionService] Failed to fetch deals_near:", err);
-      liveState = {
-        deals: hasLoadedFromDb ? liveState.deals : mergeDealsWithSession([]),
-        isLoading: false,
-        error:
-          "Nie udało się pobrać okazji z okolicy. Sprawdź połączenie i spróbuj ponownie.",
-      };
-      notifyDealsListeners();
-      return liveState.deals;
-    }
-  })();
-
-  inFlightFetch = request;
-  try {
-    return await request;
-  } finally {
-    if (inFlightFetch === request) {
-      inFlightFetch = null;
-      inFlightTarget = null;
-    }
-  }
+      return (data ?? []).map(mapDealsNearRow);
+    },
+  });
 }
 
 /**
@@ -314,9 +189,9 @@ export async function fetchApprovedDeals(
  */
 export function useLiveDealsSnapshot(): readonly Deal[] {
   return useSyncExternalStore(
-    subscribeDeals,
-    getLiveDealsState,
-    getLiveDealsState,
+    liveDealsController.subscribe,
+    liveDealsController.getState,
+    liveDealsController.getState,
   ).deals;
 }
 
@@ -324,10 +199,10 @@ export function useLiveDealsSnapshot(): readonly Deal[] {
  * Subscribes a screen to live approved deals from Supabase + newly published deals.
  */
 export function useLiveDeals(center?: LatLng | null) {
-  const state = useSyncExternalStore(
-    subscribeDeals,
-    getLiveDealsState,
-    getLiveDealsState,
+  const state: LiveDealsState = useSyncExternalStore(
+    liveDealsController.subscribe,
+    liveDealsController.getState,
+    liveDealsController.getState,
   );
 
   const lat = center?.latitude ?? DEFAULT_CENTER.latitude;
@@ -341,7 +216,7 @@ export function useLiveDeals(center?: LatLng | null) {
     async (overrideCenter?: LatLng | null): Promise<boolean> => {
       const target = overrideCenter ?? { latitude: lat, longitude: lng };
       await fetchApprovedDeals(target, { force: true });
-      return getLiveDealsState().error === null;
+      return liveDealsController.getState().error === null;
     },
     [lat, lng],
   );
@@ -358,20 +233,31 @@ export function useLiveDeals(center?: LatLng | null) {
  * Fetches a single deal by ID from Supabase (used when opening details directly
  * or when the deal is outside the cached list).
  */
-export async function fetchDealById(dealId: string): Promise<Deal | null> {
+export async function fetchDealById(
+  dealId: string,
+  options?: { signal?: AbortSignal },
+): Promise<Deal | null> {
   if (!UUID_REGEX.test(dealId)) {
     return null;
   }
 
-  const { data, error } = await supabase
-    .from("deals")
-    .select(DEAL_BY_ID_SELECT)
-    .eq("id", dealId)
+  let query = supabase.from("deals").select(DEAL_BY_ID_SELECT).eq("id", dealId);
+
+  if (options?.signal) {
+    query = query.abortSignal(options.signal);
+  }
+
+  const { data, error } = await query
     .maybeSingle()
     .overrideTypes<DealByIdRow, { merge: false }>();
 
   if (error) {
-    console.error("[dealSubmissionService] Failed to fetch deal by id:", error);
+    if (!options?.signal?.aborted) {
+      console.error(
+        "[dealSubmissionService] Failed to fetch deal by id:",
+        error,
+      );
+    }
     throw new Error(
       "Nie udało się pobrać szczegółów okazji. Sprawdź połączenie i spróbuj ponownie.",
     );
@@ -398,6 +284,7 @@ export async function fetchDealById(dealId: string): Promise<Deal | null> {
 }
 
 type DealByIdState = {
+  dealId: string | null;
   deal: Deal | null;
   isLoading: boolean;
   error: string | null;
@@ -409,15 +296,16 @@ type DealByIdState = {
  */
 export function useDealById(dealId: string | undefined) {
   const liveDealsState = useSyncExternalStore(
-    subscribeDeals,
-    getLiveDealsState,
-    getLiveDealsState,
+    liveDealsController.subscribe,
+    liveDealsController.getState,
+    liveDealsController.getState,
   );
   const cachedDeal = dealId
     ? (liveDealsState.deals.find((item) => item.id === dealId) ?? null)
     : null;
 
   const [remoteState, setRemoteState] = useState<DealByIdState>({
+    dealId: null,
     deal: null,
     isLoading: Boolean(dealId && !cachedDeal),
     error: null,
@@ -434,24 +322,31 @@ export function useDealById(dealId: string | undefined) {
     }
 
     let active = true;
-    setRemoteState({ deal: null, isLoading: true, error: null });
+    const controller = new AbortController();
+    setRemoteState({ dealId, deal: null, isLoading: true, error: null });
 
-    fetchDealById(dealId)
+    fetchDealById(dealId, { signal: controller.signal })
       .then((deal) => {
-        if (!active) return;
-        setRemoteState({ deal, isLoading: false, error: null });
+        if (!active || controller.signal.aborted) return;
+        setRemoteState({ dealId, deal, isLoading: false, error: null });
       })
       .catch((err) => {
-        if (!active) return;
+        if (!active || controller.signal.aborted) return;
         const message =
           err instanceof Error
             ? err.message
             : "Nie udało się pobrać szczegółów okazji.";
-        setRemoteState({ deal: null, isLoading: false, error: message });
+        setRemoteState({
+          dealId,
+          deal: null,
+          isLoading: false,
+          error: message,
+        });
       });
 
     return () => {
       active = false;
+      controller.abort();
     };
   }, [dealId, cachedDeal, reloadKey]);
 
@@ -473,10 +368,12 @@ export function useDealById(dealId: string | undefined) {
     };
   }
 
+  const isCurrentDeal = remoteState.dealId === dealId;
+
   return {
-    deal: remoteState.deal,
-    isLoading: remoteState.isLoading,
-    error: remoteState.error,
+    deal: isCurrentDeal ? remoteState.deal : null,
+    isLoading: isCurrentDeal ? remoteState.isLoading : true,
+    error: isCurrentDeal ? remoteState.error : null,
     reload,
   };
 }
@@ -655,16 +552,7 @@ export async function submitDeal(
       denials: 0,
     };
 
-    sessionSubmittedDeals.set(dealId, optimisticDeal);
-    liveState = {
-      deals: [
-        optimisticDeal,
-        ...liveState.deals.filter((d) => d.id !== dealId),
-      ],
-      isLoading: false,
-      error: null,
-    };
-    notifyDealsListeners();
+    liveDealsController.recordSubmittedDeal(optimisticDeal);
 
     void fetchApprovedDeals(dealCoordinates, { force: true });
 
