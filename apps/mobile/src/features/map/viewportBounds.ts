@@ -50,6 +50,25 @@ export function containsPoint(
   );
 }
 
+/**
+ * Adds the `extra` deals (e.g. from the shared live store, just published)
+ * that fall inside the loaded `area` and aren't loaded yet. Loaded deals win
+ * on duplicate ids. Without an area only the loaded deals are returned.
+ */
+export function mergeDealsInArea<
+  T extends { id: string; location: { latitude: number; longitude: number } },
+>(loaded: readonly T[], area: MapBounds | null, extra: readonly T[]): T[] {
+  const byId = new Map(loaded.map((deal) => [deal.id, deal]));
+  if (area) {
+    for (const deal of extra) {
+      if (!byId.has(deal.id) && containsPoint(area, deal.location)) {
+        byId.set(deal.id, deal);
+      }
+    }
+  }
+  return Array.from(byId.values());
+}
+
 export function boundsCenter(bounds: MapBounds) {
   return {
     latitude: (bounds.south + bounds.north) / 2,
