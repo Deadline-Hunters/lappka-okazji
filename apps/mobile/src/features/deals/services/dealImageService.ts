@@ -1,7 +1,16 @@
+import { getRandomBytes } from "expo-crypto";
+
 import { supabase } from "@/lib/supabase";
 
 const DEAL_IMAGES_BUCKET = "deal-images";
 const MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
+const FILENAME_RANDOM_BYTES = 16;
+
+function generateRandomHexSuffix(byteCount = FILENAME_RANDOM_BYTES): string {
+  return Array.from(getRandomBytes(byteCount), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
+}
 
 export function resolveDealImageUrl(
   imagePathOrUrl: string | null | undefined,
@@ -49,7 +58,10 @@ export async function uploadDealImage(
   try {
     const response = await fetch(imageUri);
     blob = await response.blob();
-  } catch {
+  } catch (err) {
+    console.error("[dealImageService] Failed to read selected deal image:", {
+      error: err,
+    });
     throw new Error(
       "Nie udało się odczytać wybranego zdjęcia. Wybierz inne zdjęcie.",
     );
@@ -60,7 +72,7 @@ export async function uploadDealImage(
   }
 
   const { extension, contentType } = resolveImageFormat(blob.type, imageUri);
-  const randomSuffix = Math.random().toString(36).slice(2, 9);
+  const randomSuffix = generateRandomHexSuffix();
   const filePath = `${userId}/${Date.now()}_${randomSuffix}.${extension}`;
 
   const { error: uploadError } = await supabase.storage
@@ -71,6 +83,10 @@ export async function uploadDealImage(
     });
 
   if (uploadError) {
+    console.error("[dealImageService] Failed to upload deal image:", {
+      path: filePath,
+      error: uploadError,
+    });
     throw new Error(
       "Nie udało się przesłać zdjęcia. Sprawdź połączenie i spróbuj ponownie.",
     );
