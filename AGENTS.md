@@ -8,7 +8,7 @@ Context for coding agents working in this repo. The root `CLAUDE.md` imports thi
 
 - Monorepo with npm workspaces (`apps/*`, `packages/*`). Node >= 24, npm 10. The root `package-lock.json` is the real lock file.
 - `apps/mobile`: **Expo SDK 58**, React Native 0.88, React 19.3, **Expo Router** with typed routes, TypeScript `strict`, `@/*` → `apps/mobile/src/*`.
-- Backend: **Supabase, run locally** (Docker + Supabase CLI, `supabase/config.toml`). Data, auth users and storage don't sync between developers, so migrations and `seed.sql` must be committed. The schema lives in `supabase/migrations`.
+- Backend: **Supabase, run locally** (Docker + Supabase CLI, `supabase/config.toml`). Data, auth users and storage don't sync between developers, so migrations and `seed.sql` must be committed. The schema lives in `supabase/migrations`. After migration history is squashed, run `npm run supabase:reset` to recreate the local database before continuing.
 - The client is in `src/lib/supabase.ts`. It reads `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY` from `apps/mobile/.env`, which is gitignored. Never commit or print its values.
 - Expo ships breaking changes every SDK release. Before writing code that touches an Expo or React Native API, check the `expo` version in `apps/mobile/package.json` (currently 58), read the matching docs at <https://docs.expo.dev/versions/v58.0.0/>, and for anything else start from <https://docs.expo.dev/llms.txt>. Never answer from memory.
 
@@ -143,6 +143,7 @@ Helpers:
 - Route `/add-deal`. Guests can open the form, but publishing requires an account.
 - Three steps: photo (`expo-image-picker`, camera or library), title, category and optional price; location on the map with GPS, a draggable pin and nearby stores from the `locations_near` RPC; validity date, optional description and a summary.
 - A Polish profanity filter runs locally before submission.
+- The database independently validates submitted and edited text with its own dictionary. Keep it aligned with the mobile dictionary and run `node --test supabase/tests/profanity-dictionary.test.mjs` after changing either.
 - Photos go to the `deal-images` bucket under `${userId}/…` (RLS restricts writes to the owner). The `submit_deal` RPC creates the deal; orphaned photos are cleaned up if the RPC fails.
 
 ## Gotchas
