@@ -8,7 +8,7 @@ export type LiveDealsState = {
   error: string | null;
 };
 
-export type FetchDealsParams = {
+export type FetchCachedDealsParams = {
   force?: boolean;
   minRefetchDistanceMeters: number;
   distanceInMeters: (a: LatLng, b: LatLng) => number;
@@ -17,7 +17,7 @@ export type FetchDealsParams = {
   onError?: (error: unknown) => void;
 };
 
-export function createDealsFetchController() {
+export function createDealsCache() {
   let liveState: LiveDealsState = {
     deals: [],
     isLoading: true,
@@ -97,7 +97,10 @@ export function createDealsFetchController() {
       notifyListeners();
     },
 
-    async fetch(center: LatLng, params: FetchDealsParams): Promise<Deal[]> {
+    async fetch(
+      center: LatLng,
+      params: FetchCachedDealsParams,
+    ): Promise<Deal[]> {
       const {
         force = false,
         minRefetchDistanceMeters,
@@ -189,4 +192,25 @@ export function createDealsFetchController() {
       }
     },
   };
+}
+
+export const dealsCache = createDealsCache();
+
+export function getLiveDealsState(): LiveDealsState {
+  return dealsCache.getState();
+}
+
+export function subscribeDeals(listener: () => void): () => void {
+  return dealsCache.subscribe(listener);
+}
+
+/**
+ * Clears all in-memory deal caches on logout or session reset (KAN-48).
+ */
+export function clearLiveDealsCache(): void {
+  dealsCache.clear();
+}
+
+export function recordSubmittedDeal(deal: Deal): void {
+  dealsCache.recordSubmittedDeal(deal);
 }

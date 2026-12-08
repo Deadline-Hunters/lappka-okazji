@@ -27,7 +27,7 @@ import { matchesDealSearch } from "./search";
 import {
   DEALS_FETCH_RADIUS_METERS,
   useLiveDeals,
-} from "./services/dealSubmissionService";
+} from "./services/dealsService";
 import { DEAL_SORT_OPTIONS, type Deal, type DealSortOption } from "./types";
 
 const BACKGROUND_REFRESH_DELAY_MS = 5 * 60 * 1000;

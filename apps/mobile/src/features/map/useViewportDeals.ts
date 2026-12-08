@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { mapDealsNearRow } from "@/features/deals/services/dealSubmissionService";
+import { mapDealsNearRow } from "@/features/deals/services/dealsService";
 import type { Deal } from "@/features/deals/types";
 import { useAuthSession } from "@/lib/auth-session";
 import { supabase } from "@/lib/supabase";

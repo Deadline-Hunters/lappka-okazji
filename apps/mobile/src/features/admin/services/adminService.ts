@@ -1,8 +1,6 @@
 import { markCouponsStale } from "@/features/coupons/services/couponService";
-import {
-  clearLiveDealsCache,
-  resolveDealImageUrl,
-} from "@/features/deals/services/dealSubmissionService";
+import { resolveDealImageUrl } from "@/features/deals/services/dealImageService";
+import { clearLiveDealsCache } from "@/features/deals/services/dealsCache";
 import type { Database } from "@/lib/database.types";
 import { supabase } from "@/lib/supabase";
 

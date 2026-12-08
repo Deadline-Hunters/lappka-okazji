@@ -30,7 +30,7 @@ import { DealHeroCard } from "./components/DealHeroCard";
 import { DealLocationCard } from "./components/DealLocationCard";
 import { DealTrustCard } from "./components/DealTrustCard";
 import { useDealsInteraction } from "./deals-interaction";
-import { useDealById } from "./services/dealSubmissionService";
+import { useDealById } from "./services/dealsService";
 import type { DealVote } from "./types";
 
 type ToastState = {
