@@ -13,7 +13,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 
 import { DealsInteractionProvider } from "@/features/deals/deals-interaction";
-import { clearLiveDealsCache } from "@/features/deals/services/dealSubmissionService";
+import { clearLiveDealsCache } from "@/features/deals/services/dealsCache";
 import { EmptyState } from "@/components/EmptyState";
 import { LoadingState } from "@/components/LoadingState";
 import { authStorageKey, supabase } from "@/lib/supabase";

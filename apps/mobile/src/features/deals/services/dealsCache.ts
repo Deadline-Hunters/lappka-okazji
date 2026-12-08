@@ -8,16 +8,24 @@ export type LiveDealsState = {
   error: string | null;
 };
 
-export type FetchDealsParams = {
+export type SupersededDealsFetchInfo = {
+  requestId: number;
+  activeRequestId: number;
+  center: LatLng;
+  aborted: boolean;
+};
+
+export type FetchCachedDealsParams = {
   force?: boolean;
   minRefetchDistanceMeters: number;
   distanceInMeters: (a: LatLng, b: LatLng) => number;
   load: (center: LatLng, signal: AbortSignal) => Promise<readonly Deal[]>;
   errorMessage: string;
   onError?: (error: unknown) => void;
+  onSuperseded?: (info: SupersededDealsFetchInfo) => void;
 };
 
-export function createDealsFetchController() {
+export function createDealsCache() {
   let liveState: LiveDealsState = {
     deals: [],
     isLoading: true,
@@ -29,6 +37,7 @@ export function createDealsFetchController() {
   let inFlightTarget: LatLng | null = null;
   let inFlightController: AbortController | null = null;
   let activeRequestId = 0;
+  let supersededCount = 0;
   const sessionSubmittedDeals = new Map<string, Deal>();
   const listeners = new Set<() => void>();
 
@@ -58,6 +67,10 @@ export function createDealsFetchController() {
       return liveState;
     },
 
+    getSupersededCount(): number {
+      return supersededCount;
+    },
+
     subscribe(listener: () => void): () => void {
       listeners.add(listener);
       return () => {
@@ -67,6 +80,7 @@ export function createDealsFetchController() {
 
     clear(): void {
       activeRequestId += 1;
+      supersededCount = 0;
       inFlightController?.abort();
       inFlightController = null;
       hasLoadedFromDb = false;
@@ -84,6 +98,7 @@ export function createDealsFetchController() {
 
     recordSubmittedDeal(deal: Deal): void {
       activeRequestId += 1;
+      supersededCount = 0;
       inFlightController?.abort();
       inFlightController = null;
       inFlightFetch = null;
@@ -97,7 +112,10 @@ export function createDealsFetchController() {
       notifyListeners();
     },
 
-    async fetch(center: LatLng, params: FetchDealsParams): Promise<Deal[]> {
+    async fetch(
+      center: LatLng,
+      params: FetchCachedDealsParams,
+    ): Promise<Deal[]> {
       const {
         force = false,
         minRefetchDistanceMeters,
@@ -105,6 +123,7 @@ export function createDealsFetchController() {
         load,
         errorMessage,
         onError,
+        onSuperseded,
       } = params;
 
       if (
@@ -142,12 +161,23 @@ export function createDealsFetchController() {
         notifyListeners();
       }
 
+      const recordSuperseded = (): Deal[] => {
+        supersededCount += 1;
+        onSuperseded?.({
+          requestId,
+          activeRequestId,
+          center,
+          aborted: controller.signal.aborted,
+        });
+        return liveState.deals;
+      };
+
       const request = (async () => {
         try {
           const dbDeals = await load(center, controller.signal);
 
           if (requestId !== activeRequestId) {
-            return liveState.deals;
+            return recordSuperseded();
           }
 
           hasLoadedFromDb = true;
@@ -161,7 +191,7 @@ export function createDealsFetchController() {
           return liveState.deals;
         } catch (err) {
           if (requestId !== activeRequestId) {
-            return liveState.deals;
+            return recordSuperseded();
           }
 
           onError?.(err);
@@ -189,4 +219,29 @@ export function createDealsFetchController() {
       }
     },
   };
+}
+
+export const dealsCache = createDealsCache();
+
+export function getLiveDealsState(): LiveDealsState {
+  return dealsCache.getState();
+}
+
+export function subscribeDeals(listener: () => void): () => void {
+  return dealsCache.subscribe(listener);
+}
+
+/**
+ * Clears all in-memory deal caches on logout or session reset (KAN-48).
+ */
+export function clearLiveDealsCache(): void {
+  dealsCache.clear();
+}
+
+export function recordSubmittedDeal(deal: Deal): void {
+  dealsCache.recordSubmittedDeal(deal);
+}
+
+export function getSupersededDealsFetchCount(): number {
+  return dealsCache.getSupersededCount();
 }

@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 
 import { quickCategoryOptions } from "@/features/deals/categories";
-import { useLiveDealsSnapshot } from "@/features/deals/services/dealSubmissionService";
+import { useLiveDealsSnapshot } from "@/features/deals/services/dealsService";
 import { useCategoryFilter } from "@/features/deals/useCategoryFilter";
 
 import { dealToMarker, matchesMapFilter } from "./mapDeals";

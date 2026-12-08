@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { createDealsFetchController } from "./dealsFetchController.ts";
+import {
+  clearLiveDealsCache,
+  createDealsCache,
+  getLiveDealsState,
+  recordSubmittedDeal,
+} from "./dealsCache.ts";
 
 const CENTER_A = { latitude: 50.0617, longitude: 19.9373 };
 const CENTER_B = { latitude: 50.08, longitude: 19.96 };
@@ -41,13 +46,13 @@ function createDeferred() {
 }
 
 test("newer request wins when an older request resolves later", async () => {
-  const controller = createDealsFetchController();
+  const cache = createDealsCache();
   const deferreds = [];
   const signals = [];
   const loadCalls = [];
   let listenerCalls = 0;
 
-  const unsubscribe = controller.subscribe(() => {
+  const unsubscribe = cache.subscribe(() => {
     listenerCalls += 1;
   });
 
@@ -59,14 +64,14 @@ test("newer request wins when an older request resolves later", async () => {
     return deferred.promise;
   };
 
-  const firstPromise = controller.fetch(CENTER_A, {
+  const firstPromise = cache.fetch(CENTER_A, {
     minRefetchDistanceMeters: MIN_REFETCH_DISTANCE_METERS,
     distanceInMeters: approxDistanceMeters,
     load,
     errorMessage: ERROR_MESSAGE,
   });
 
-  const secondPromise = controller.fetch(CENTER_B, {
+  const secondPromise = cache.fetch(CENTER_B, {
     minRefetchDistanceMeters: MIN_REFETCH_DISTANCE_METERS,
     distanceInMeters: approxDistanceMeters,
     load,
@@ -82,7 +87,7 @@ test("newer request wins when an older request resolves later", async () => {
   deferreds[1].resolve([dealB]);
   const secondResult = await secondPromise;
   assert.deepEqual(secondResult, [dealB]);
-  assert.deepEqual(controller.getState(), {
+  assert.deepEqual(cache.getState(), {
     deals: [dealB],
     isLoading: false,
     error: null,
@@ -94,14 +99,14 @@ test("newer request wins when an older request resolves later", async () => {
 
   assert.deepEqual(firstResult, [dealB]);
   assert.equal(listenerCalls, notificationsAfterSecond);
-  assert.deepEqual(controller.getState(), {
+  assert.deepEqual(cache.getState(), {
     deals: [dealB],
     isLoading: false,
     error: null,
   });
 
   // Confirm lastFetchedCenter stayed CENTER_B (non-forced fetch at CENTER_B hits cache).
-  const cachedResult = await controller.fetch(CENTER_B, {
+  const cachedResult = await cache.fetch(CENTER_B, {
     minRefetchDistanceMeters: MIN_REFETCH_DISTANCE_METERS,
     distanceInMeters: approxDistanceMeters,
     load,
@@ -114,7 +119,7 @@ test("newer request wins when an older request resolves later", async () => {
 });
 
 test("older request resolving first does not commit or end loading while newer request is pending", async () => {
-  const controller = createDealsFetchController();
+  const cache = createDealsCache();
   const deferreds = [];
 
   const load = () => {
@@ -123,14 +128,14 @@ test("older request resolving first does not commit or end loading while newer r
     return deferred.promise;
   };
 
-  const firstPromise = controller.fetch(CENTER_A, {
+  const firstPromise = cache.fetch(CENTER_A, {
     minRefetchDistanceMeters: MIN_REFETCH_DISTANCE_METERS,
     distanceInMeters: approxDistanceMeters,
     load,
     errorMessage: ERROR_MESSAGE,
   });
 
-  const secondPromise = controller.fetch(CENTER_B, {
+  const secondPromise = cache.fetch(CENTER_B, {
     minRefetchDistanceMeters: MIN_REFETCH_DISTANCE_METERS,
     distanceInMeters: approxDistanceMeters,
     load,
@@ -143,7 +148,7 @@ test("older request resolving first does not commit or end loading while newer r
   deferreds[0].resolve([dealA]);
   const firstResult = await firstPromise;
   assert.deepEqual(firstResult, []);
-  assert.deepEqual(controller.getState(), {
+  assert.deepEqual(cache.getState(), {
     deals: [],
     isLoading: true,
     error: null,
@@ -152,7 +157,7 @@ test("older request resolving first does not commit or end loading while newer r
   deferreds[1].resolve([dealB]);
   const secondResult = await secondPromise;
   assert.deepEqual(secondResult, [dealB]);
-  assert.deepEqual(controller.getState(), {
+  assert.deepEqual(cache.getState(), {
     deals: [dealB],
     isLoading: false,
     error: null,
@@ -160,7 +165,7 @@ test("older request resolving first does not commit or end loading while newer r
 });
 
 test("older request failing does not overwrite newer result or invoke onError", async () => {
-  const controller = createDealsFetchController();
+  const cache = createDealsCache();
   const deferreds = [];
   const errors = [];
 
@@ -170,7 +175,7 @@ test("older request failing does not overwrite newer result or invoke onError", 
     return deferred.promise;
   };
 
-  const firstPromise = controller.fetch(CENTER_A, {
+  const firstPromise = cache.fetch(CENTER_A, {
     minRefetchDistanceMeters: MIN_REFETCH_DISTANCE_METERS,
     distanceInMeters: approxDistanceMeters,
     load,
@@ -178,7 +183,7 @@ test("older request failing does not overwrite newer result or invoke onError", 
     onError: (err) => errors.push(err),
   });
 
-  const secondPromise = controller.fetch(CENTER_B, {
+  const secondPromise = cache.fetch(CENTER_B, {
     minRefetchDistanceMeters: MIN_REFETCH_DISTANCE_METERS,
     distanceInMeters: approxDistanceMeters,
     load,
@@ -195,7 +200,7 @@ test("older request failing does not overwrite newer result or invoke onError", 
 
   assert.deepEqual(firstResult, [dealB]);
   assert.deepEqual(errors, []);
-  assert.deepEqual(controller.getState(), {
+  assert.deepEqual(cache.getState(), {
     deals: [dealB],
     isLoading: false,
     error: null,
@@ -203,7 +208,7 @@ test("older request failing does not overwrite newer result or invoke onError", 
 });
 
 test("forced refresh supersedes an in-flight request for the same center", async () => {
-  const controller = createDealsFetchController();
+  const cache = createDealsCache();
   const deferreds = [];
   const signals = [];
 
@@ -214,14 +219,14 @@ test("forced refresh supersedes an in-flight request for the same center", async
     return deferred.promise;
   };
 
-  const firstPromise = controller.fetch(CENTER_A, {
+  const firstPromise = cache.fetch(CENTER_A, {
     minRefetchDistanceMeters: MIN_REFETCH_DISTANCE_METERS,
     distanceInMeters: approxDistanceMeters,
     load,
     errorMessage: ERROR_MESSAGE,
   });
 
-  const forcedPromise = controller.fetch(CENTER_A, {
+  const forcedPromise = cache.fetch(CENTER_A, {
     force: true,
     minRefetchDistanceMeters: MIN_REFETCH_DISTANCE_METERS,
     distanceInMeters: approxDistanceMeters,
@@ -242,7 +247,7 @@ test("forced refresh supersedes an in-flight request for the same center", async
   deferreds[0].resolve([staleDeal]);
   await firstPromise;
 
-  assert.deepEqual(controller.getState(), {
+  assert.deepEqual(cache.getState(), {
     deals: [freshDeal],
     isLoading: false,
     error: null,
@@ -250,7 +255,7 @@ test("forced refresh supersedes an in-flight request for the same center", async
 });
 
 test("concurrent non-forced requests within minRefetchDistanceMeters share the in-flight request", async () => {
-  const controller = createDealsFetchController();
+  const cache = createDealsCache();
   const deferred = createDeferred();
   let loadCount = 0;
 
@@ -259,14 +264,14 @@ test("concurrent non-forced requests within minRefetchDistanceMeters share the i
     return deferred.promise;
   };
 
-  const p1 = controller.fetch(CENTER_A, {
+  const p1 = cache.fetch(CENTER_A, {
     minRefetchDistanceMeters: MIN_REFETCH_DISTANCE_METERS,
     distanceInMeters: approxDistanceMeters,
     load,
     errorMessage: ERROR_MESSAGE,
   });
 
-  const p2 = controller.fetch(CENTER_A_NEARBY, {
+  const p2 = cache.fetch(CENTER_A_NEARBY, {
     minRefetchDistanceMeters: MIN_REFETCH_DISTANCE_METERS,
     distanceInMeters: approxDistanceMeters,
     load,
@@ -284,12 +289,12 @@ test("concurrent non-forced requests within minRefetchDistanceMeters share the i
 });
 
 test("clear and recordSubmittedDeal invalidate older in-flight requests", async () => {
-  const controller = createDealsFetchController();
+  const cache = createDealsCache();
 
   // Case 1: clear() invalidates an in-flight fetch.
   const clearDeferred = createDeferred();
   let clearSignal;
-  const clearFetchPromise = controller.fetch(CENTER_A, {
+  const clearFetchPromise = cache.fetch(CENTER_A, {
     minRefetchDistanceMeters: MIN_REFETCH_DISTANCE_METERS,
     distanceInMeters: approxDistanceMeters,
     load: (_center, signal) => {
@@ -299,13 +304,13 @@ test("clear and recordSubmittedDeal invalidate older in-flight requests", async 
     errorMessage: ERROR_MESSAGE,
   });
 
-  controller.clear();
+  cache.clear();
   assert.equal(clearSignal.aborted, true);
 
   clearDeferred.resolve([makeDeal("stale-after-clear")]);
   await clearFetchPromise;
 
-  assert.deepEqual(controller.getState(), {
+  assert.deepEqual(cache.getState(), {
     deals: [],
     isLoading: true,
     error: null,
@@ -314,7 +319,7 @@ test("clear and recordSubmittedDeal invalidate older in-flight requests", async 
   // Case 2: recordSubmittedDeal() invalidates an in-flight fetch.
   const submitDeferred = createDeferred();
   let submitSignal;
-  const submitFetchPromise = controller.fetch(CENTER_A, {
+  const submitFetchPromise = cache.fetch(CENTER_A, {
     minRefetchDistanceMeters: MIN_REFETCH_DISTANCE_METERS,
     distanceInMeters: approxDistanceMeters,
     load: (_center, signal) => {
@@ -325,15 +330,103 @@ test("clear and recordSubmittedDeal invalidate older in-flight requests", async 
   });
 
   const submittedDeal = makeDeal("submitted", "Just Published");
-  controller.recordSubmittedDeal(submittedDeal);
+  cache.recordSubmittedDeal(submittedDeal);
   assert.equal(submitSignal.aborted, true);
 
   submitDeferred.resolve([makeDeal("stale-before-submit")]);
   await submitFetchPromise;
 
-  assert.deepEqual(controller.getState(), {
+  assert.deepEqual(cache.getState(), {
     deals: [submittedDeal],
     isLoading: false,
     error: null,
   });
+});
+
+test("shared singleton helpers record and clear live deals state", () => {
+  clearLiveDealsCache();
+  const deal = makeDeal("singleton-1", "Singleton Deal");
+  recordSubmittedDeal(deal);
+  assert.deepEqual(getLiveDealsState(), {
+    deals: [deal],
+    isLoading: false,
+    error: null,
+  });
+
+  clearLiveDealsCache();
+  assert.deepEqual(getLiveDealsState(), {
+    deals: [],
+    isLoading: true,
+    error: null,
+  });
+});
+
+test("tracks superseded request count and invokes onSuperseded with diagnostics", async () => {
+  const cache = createDealsCache();
+  const supersededEvents = [];
+  const deferreds = [];
+
+  const load = () => {
+    const deferred = createDeferred();
+    deferreds.push(deferred);
+    return deferred.promise;
+  };
+
+  assert.equal(cache.getSupersededCount(), 0);
+
+  // 1. Superseded by a newer fetch (resolves late)
+  const p1 = cache.fetch(CENTER_A, {
+    minRefetchDistanceMeters: MIN_REFETCH_DISTANCE_METERS,
+    distanceInMeters: approxDistanceMeters,
+    load,
+    errorMessage: ERROR_MESSAGE,
+    onSuperseded: (info) => supersededEvents.push(info),
+  });
+
+  // 2. Superseded by a forced refresh (rejects late)
+  const p2 = cache.fetch(CENTER_B, {
+    minRefetchDistanceMeters: MIN_REFETCH_DISTANCE_METERS,
+    distanceInMeters: approxDistanceMeters,
+    load,
+    errorMessage: ERROR_MESSAGE,
+    onSuperseded: (info) => supersededEvents.push(info),
+  });
+
+  const p3 = cache.fetch(CENTER_B, {
+    force: true,
+    minRefetchDistanceMeters: MIN_REFETCH_DISTANCE_METERS,
+    distanceInMeters: approxDistanceMeters,
+    load,
+    errorMessage: ERROR_MESSAGE,
+    onSuperseded: (info) => supersededEvents.push(info),
+  });
+
+  deferreds[2].resolve([makeDeal("fresh")]);
+  await p3;
+
+  deferreds[0].resolve([makeDeal("stale-resolve")]);
+  await p1;
+
+  deferreds[1].reject(new Error("aborted"));
+  await p2;
+
+  assert.equal(cache.getSupersededCount(), 2);
+  assert.deepEqual(supersededEvents, [
+    {
+      requestId: 1,
+      activeRequestId: 3,
+      center: CENTER_A,
+      aborted: true,
+    },
+    {
+      requestId: 2,
+      activeRequestId: 3,
+      center: CENTER_B,
+      aborted: true,
+    },
+  ]);
+
+  // 3. Clear resets supersededCount after settled fetches
+  cache.clear();
+  assert.equal(cache.getSupersededCount(), 0);
 });
