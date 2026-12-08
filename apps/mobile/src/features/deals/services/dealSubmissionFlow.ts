@@ -1,0 +1,89 @@
+export type SubmitDealRpcArgs = {
+  p_category_id: string;
+  p_title: string;
+  p_valid_until?: string;
+  p_price?: number;
+  p_discount_label?: string;
+  p_location_id?: string;
+  p_location_name?: string;
+  p_location_address?: string;
+  p_location_latitude?: number;
+  p_location_longitude?: number;
+  p_description?: string;
+  p_image_url?: string;
+};
+
+export type ExecuteDealSubmissionDeps<TPrepared> = {
+  imageUri: string | null;
+  prepareSubmission: () => TPrepared;
+  uploadImage: (
+    imageUri: string,
+  ) => Promise<{ path: string; publicUrl: string }>;
+  insertDeal: (
+    prepared: TPrepared,
+    imagePath: string | undefined,
+  ) => PromiseLike<{
+    data: string | null;
+    error: { code?: string; message?: string } | null;
+  }>;
+  deleteImage: (path: string) => Promise<void>;
+  onPersisted: (result: {
+    dealId: string;
+    publicImageUrl?: string;
+    prepared: TPrepared;
+  }) => void;
+  mapRpcError: (code?: string, rawMessage?: string) => string;
+};
+
+/**
+ * Coordinates image upload, database insertion, and optimistic cache update,
+ * guaranteeing orphan image cleanup on every failure prior to DB persistence.
+ */
+export async function executeDealSubmission<TPrepared>({
+  imageUri,
+  prepareSubmission,
+  uploadImage,
+  insertDeal,
+  deleteImage,
+  onPersisted,
+  mapRpcError,
+}: ExecuteDealSubmissionDeps<TPrepared>): Promise<{
+  dealId: string;
+  imageUrl?: string;
+}> {
+  let uploadedPath: string | null = null;
+  let publicImageUrl: string | undefined;
+  let dealPersisted = false;
+
+  try {
+    const prepared = prepareSubmission();
+
+    if (imageUri) {
+      const uploadResult = await uploadImage(imageUri);
+      uploadedPath = uploadResult.path;
+      publicImageUrl = uploadResult.publicUrl;
+    }
+
+    const { data: dealId, error } = await insertDeal(
+      prepared,
+      uploadedPath ?? undefined,
+    );
+
+    if (error || !dealId) {
+      throw new Error(mapRpcError(error?.code, error?.message));
+    }
+
+    dealPersisted = true;
+    onPersisted({ dealId, publicImageUrl, prepared });
+
+    return {
+      dealId,
+      imageUrl: publicImageUrl,
+    };
+  } catch (error) {
+    if (uploadedPath && !dealPersisted) {
+      await deleteImage(uploadedPath);
+    }
+    throw error;
+  }
+}

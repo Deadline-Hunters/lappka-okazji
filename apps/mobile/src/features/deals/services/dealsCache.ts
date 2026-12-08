@@ -8,6 +8,13 @@ export type LiveDealsState = {
   error: string | null;
 };
 
+export type SupersededDealsFetchInfo = {
+  requestId: number;
+  activeRequestId: number;
+  center: LatLng;
+  aborted: boolean;
+};
+
 export type FetchCachedDealsParams = {
   force?: boolean;
   minRefetchDistanceMeters: number;
@@ -15,6 +22,7 @@ export type FetchCachedDealsParams = {
   load: (center: LatLng, signal: AbortSignal) => Promise<readonly Deal[]>;
   errorMessage: string;
   onError?: (error: unknown) => void;
+  onSuperseded?: (info: SupersededDealsFetchInfo) => void;
 };
 
 export function createDealsCache() {
@@ -29,6 +37,7 @@ export function createDealsCache() {
   let inFlightTarget: LatLng | null = null;
   let inFlightController: AbortController | null = null;
   let activeRequestId = 0;
+  let supersededCount = 0;
   const sessionSubmittedDeals = new Map<string, Deal>();
   const listeners = new Set<() => void>();
 
@@ -58,6 +67,10 @@ export function createDealsCache() {
       return liveState;
     },
 
+    getSupersededCount(): number {
+      return supersededCount;
+    },
+
     subscribe(listener: () => void): () => void {
       listeners.add(listener);
       return () => {
@@ -67,6 +80,7 @@ export function createDealsCache() {
 
     clear(): void {
       activeRequestId += 1;
+      supersededCount = 0;
       inFlightController?.abort();
       inFlightController = null;
       hasLoadedFromDb = false;
@@ -84,6 +98,7 @@ export function createDealsCache() {
 
     recordSubmittedDeal(deal: Deal): void {
       activeRequestId += 1;
+      supersededCount = 0;
       inFlightController?.abort();
       inFlightController = null;
       inFlightFetch = null;
@@ -108,6 +123,7 @@ export function createDealsCache() {
         load,
         errorMessage,
         onError,
+        onSuperseded,
       } = params;
 
       if (
@@ -145,12 +161,23 @@ export function createDealsCache() {
         notifyListeners();
       }
 
+      const recordSuperseded = (): Deal[] => {
+        supersededCount += 1;
+        onSuperseded?.({
+          requestId,
+          activeRequestId,
+          center,
+          aborted: controller.signal.aborted,
+        });
+        return liveState.deals;
+      };
+
       const request = (async () => {
         try {
           const dbDeals = await load(center, controller.signal);
 
           if (requestId !== activeRequestId) {
-            return liveState.deals;
+            return recordSuperseded();
           }
 
           hasLoadedFromDb = true;
@@ -164,7 +191,7 @@ export function createDealsCache() {
           return liveState.deals;
         } catch (err) {
           if (requestId !== activeRequestId) {
-            return liveState.deals;
+            return recordSuperseded();
           }
 
           onError?.(err);
@@ -213,4 +240,8 @@ export function clearLiveDealsCache(): void {
 
 export function recordSubmittedDeal(deal: Deal): void {
   dealsCache.recordSubmittedDeal(deal);
+}
+
+export function getSupersededDealsFetchCount(): number {
+  return dealsCache.getSupersededCount();
 }
