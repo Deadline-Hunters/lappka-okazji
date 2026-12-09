@@ -11,6 +11,7 @@ import { FilterChips, type ChipOption } from "@/components/FilterChips";
 import { LoadingState } from "@/components/LoadingState";
 import { PriceTag } from "@/components/PriceTag";
 import { formatTimeAgo } from "@/lib/format";
+import { queryInvalidations, queryKeys } from "@/lib/query-cache";
 import { colors, radius, spacing } from "@/theme";
 
 import {
@@ -62,7 +63,7 @@ export function ModerationSection({ currentUserId, onToast }: Props) {
   const [busyDealId, setBusyDealId] = useState<string | null>(null);
   const queryClient = useQueryClient();
   const query = useQuery({
-    queryKey: ["admin", "moderation", currentUserId, filter],
+    queryKey: queryKeys.admin.moderation.list(currentUserId, filter),
     queryFn: () => listModerationDeals(filter),
   });
   const { refetch: refetchDeals } = query;
@@ -86,9 +87,7 @@ export function ModerationSection({ currentUserId, onToast }: Props) {
     try {
       await moderateDeal(deal.id, "approve");
       onToast("Zatwierdzono okazję");
-      await queryClient.invalidateQueries({
-        queryKey: ["admin", "moderation"],
-      });
+      await queryInvalidations.moderationChanged(queryClient);
     } catch (err) {
       onToast(
         err instanceof Error ? err.message : "Nie udało się zatwierdzić.",
@@ -106,9 +105,7 @@ export function ModerationSection({ currentUserId, onToast }: Props) {
       await moderateDeal(rejectTarget.id, "reject", reason);
       setRejectTarget(null);
       onToast("Odrzucono okazję");
-      await queryClient.invalidateQueries({
-        queryKey: ["admin", "moderation"],
-      });
+      await queryInvalidations.moderationChanged(queryClient);
     } catch (err) {
       setModalError(
         err instanceof Error ? err.message : "Nie udało się odrzucić okazji.",
@@ -126,10 +123,7 @@ export function ModerationSection({ currentUserId, onToast }: Props) {
       await setUserBan(banTarget.authorId, true, reason);
       setBanTarget(null);
       onToast("Zablokowano autora okazji");
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["admin", "moderation"] }),
-        queryClient.invalidateQueries({ queryKey: ["admin", "users"] }),
-      ]);
+      await queryInvalidations.userBanChanged(queryClient);
     } catch (err) {
       setModalError(
         err instanceof Error

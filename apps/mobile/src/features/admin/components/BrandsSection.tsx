@@ -7,6 +7,7 @@ import { Card } from "@/components/Card";
 import { EmptyState } from "@/components/EmptyState";
 import { LoadingState } from "@/components/LoadingState";
 import { Alert } from "@/lib/alert";
+import { queryInvalidations, queryKeys } from "@/lib/query-cache";
 import { colors, radius, spacing } from "@/theme";
 
 import { deleteBrand, listBrands } from "../services/adminService";
@@ -21,7 +22,7 @@ type Props = {
 export function BrandsSection({ currentUserId, onToast }: Props) {
   const queryClient = useQueryClient();
   const brandsQuery = useQuery({
-    queryKey: ["admin", "brands", currentUserId],
+    queryKey: queryKeys.admin.brands.list(currentUserId),
     queryFn: listBrands,
   });
   const { refetch: refetchBrands } = brandsQuery;
@@ -37,11 +38,7 @@ export function BrandsSection({ currentUserId, onToast }: Props) {
   }, [refetchBrands]);
 
   const invalidateBrandData = useCallback(async () => {
-    await Promise.all([
-      queryClient.invalidateQueries({ queryKey: ["admin", "brands"] }),
-      queryClient.invalidateQueries({ queryKey: ["admin", "coupons"] }),
-      queryClient.invalidateQueries({ queryKey: ["coupons"] }),
-    ]);
+    await queryInvalidations.brandChanged(queryClient);
   }, [queryClient]);
 
   const handleDeleteBrand = (brand: AdminBrand) => {

@@ -10,6 +10,7 @@ import { SearchBar } from "@/components/SearchBar";
 import { Toast } from "@/components/Toast";
 import { Alert } from "@/lib/alert";
 import { matchesQuery } from "@/lib/search";
+import { queryKeys } from "@/lib/query-cache";
 import { colors, spacing } from "@/theme";
 
 import { CouponCard } from "./components/CouponCard";
@@ -39,7 +40,7 @@ export function CouponsScreen() {
 
   const toastId = useRef(0);
   const couponsQuery = useQuery({
-    queryKey: ["coupons"],
+    queryKey: queryKeys.coupons.all,
     queryFn: fetchCoupons,
     staleTime: 5 * 60 * 1000,
   });

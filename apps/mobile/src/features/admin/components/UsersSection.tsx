@@ -9,6 +9,7 @@ import { EmptyState } from "@/components/EmptyState";
 import { FilterChips, type ChipOption } from "@/components/FilterChips";
 import { LoadingState } from "@/components/LoadingState";
 import { SearchBar } from "@/components/SearchBar";
+import { queryInvalidations, queryKeys } from "@/lib/query-cache";
 import { colors, radius, spacing } from "@/theme";
 
 import {
@@ -38,7 +39,11 @@ export function UsersSection({ currentUserId, onToast }: Props) {
   const [busyUserId, setBusyUserId] = useState<string | null>(null);
   const queryClient = useQueryClient();
   const usersQuery = useQuery({
-    queryKey: ["admin", "users", currentUserId, debouncedQuery.trim(), filter],
+    queryKey: queryKeys.admin.users.list(
+      currentUserId,
+      debouncedQuery.trim(),
+      filter,
+    ),
     queryFn: () => listUsers(debouncedQuery, filter),
   });
   const { refetch: refetchUsers } = usersQuery;
@@ -67,10 +72,7 @@ export function UsersSection({ currentUserId, onToast }: Props) {
     try {
       await setUserBan(user.id, false);
       onToast(`Odblokowano @${user.username}`);
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["admin", "users"] }),
-        queryClient.invalidateQueries({ queryKey: ["admin", "moderation"] }),
-      ]);
+      await queryInvalidations.userBanChanged(queryClient);
     } catch (err) {
       onToast(
         err instanceof Error ? err.message : "Nie udało się odblokować konta.",
@@ -88,10 +90,7 @@ export function UsersSection({ currentUserId, onToast }: Props) {
       await setUserBan(banTarget.id, true, reason);
       onToast(`Zablokowano @${banTarget.username}`);
       setBanTarget(null);
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["admin", "users"] }),
-        queryClient.invalidateQueries({ queryKey: ["admin", "moderation"] }),
-      ]);
+      await queryInvalidations.userBanChanged(queryClient);
     } catch (err) {
       setBanError(
         err instanceof Error ? err.message : "Nie udało się zablokować konta.",
@@ -110,7 +109,7 @@ export function UsersSection({ currentUserId, onToast }: Props) {
           ? `Zweryfikowano @${user.username}`
           : `Cofnięto weryfikację @${user.username}`,
       );
-      await queryClient.invalidateQueries({ queryKey: ["admin", "users"] });
+      await queryInvalidations.userVerified(queryClient);
     } catch (err) {
       onToast(
         err instanceof Error

@@ -2,6 +2,7 @@ import { useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
 
 import { useAuthSession } from "@/lib/auth-session";
+import { queryKeys } from "@/lib/query-cache";
 import { profileService } from "../services/profileService";
 import type { ProfileDto } from "../types";
 
@@ -18,7 +19,7 @@ export interface UseProfileResult {
 export function useProfile(): UseProfileResult {
   const userId = useAuthSession().session?.user.id;
   const query = useQuery({
-    queryKey: ["profile", userId],
+    queryKey: queryKeys.profile(userId),
     queryFn: profileService.getProfile,
     enabled: Boolean(userId),
   });

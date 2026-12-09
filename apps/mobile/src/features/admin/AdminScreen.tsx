@@ -11,6 +11,7 @@ import { ScreenHeader } from "@/components/ScreenHeader";
 import { Toast } from "@/components/Toast";
 import { profileService } from "@/features/profile/services/profileService";
 import { useAuthSession } from "@/lib/auth-session";
+import { queryInvalidations, queryKeys } from "@/lib/query-cache";
 import { colors, spacing } from "@/theme";
 
 import { BrandsSection } from "./components/BrandsSection";
@@ -39,7 +40,7 @@ export function AdminScreen() {
   const [toast, setToast] = useState<ToastState | null>(null);
   const toastIdRef = useRef(0);
   const profileQuery = useQuery({
-    queryKey: ["profile", session?.user.id],
+    queryKey: queryKeys.profile(session?.user.id),
     queryFn: profileService.getProfile,
     enabled: Boolean(session),
   });
@@ -65,10 +66,7 @@ export function AdminScreen() {
   const handleRefresh = useCallback(async () => {
     setIsRefreshing(true);
     try {
-      await Promise.all([
-        loadProfile(),
-        queryClient.invalidateQueries({ queryKey: ["admin"] }),
-      ]);
+      await Promise.all([loadProfile(), queryInvalidations.admin(queryClient)]);
     } finally {
       setIsRefreshing(false);
     }

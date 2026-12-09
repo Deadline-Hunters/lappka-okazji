@@ -9,6 +9,7 @@ import { EmptyState } from "@/components/EmptyState";
 import { LoadingState } from "@/components/LoadingState";
 import { PriceTag } from "@/components/PriceTag";
 import { Alert } from "@/lib/alert";
+import { queryInvalidations, queryKeys } from "@/lib/query-cache";
 import { colors, spacing } from "@/theme";
 
 import {
@@ -33,15 +34,15 @@ function isExpired(validUntil: string | null): boolean {
 export function CouponsSection({ currentUserId, onToast }: Props) {
   const queryClient = useQueryClient();
   const couponsQuery = useQuery({
-    queryKey: ["admin", "coupons", currentUserId],
+    queryKey: queryKeys.admin.coupons.list(currentUserId),
     queryFn: listCoupons,
   });
   const brandsQuery = useQuery({
-    queryKey: ["admin", "brands", currentUserId],
+    queryKey: queryKeys.admin.brands.list(currentUserId),
     queryFn: listBrands,
   });
   const categoriesQuery = useQuery({
-    queryKey: ["admin", "categories", currentUserId],
+    queryKey: queryKeys.admin.categories.list(currentUserId),
     queryFn: listCategories,
   });
   const { refetch: refetchCoupons } = couponsQuery;
@@ -67,10 +68,7 @@ export function CouponsSection({ currentUserId, onToast }: Props) {
   }, [refetchBrands, refetchCategories, refetchCoupons]);
 
   const invalidateCouponData = useCallback(async () => {
-    await Promise.all([
-      queryClient.invalidateQueries({ queryKey: ["admin", "coupons"] }),
-      queryClient.invalidateQueries({ queryKey: ["coupons"] }),
-    ]);
+    await queryInvalidations.couponChanged(queryClient);
   }, [queryClient]);
 
   const handleDeleteCoupon = (coupon: AdminCoupon) => {

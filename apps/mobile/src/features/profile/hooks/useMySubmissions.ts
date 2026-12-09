@@ -2,6 +2,7 @@ import { useCallback, useEffect } from "react";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useAuthSession } from "@/lib/auth-session";
+import { queryKeys } from "@/lib/query-cache";
 import { profileService } from "../services/profileService";
 import type { MySubmissionDto } from "../types";
 
@@ -29,7 +30,7 @@ export interface UseMySubmissionsResult {
 export function useMySubmissions(refreshKey = 0): UseMySubmissionsResult {
   const userId = useAuthSession().session?.user.id;
   const queryClient = useQueryClient();
-  const queryKey = ["submissions", userId] as const;
+  const queryKey = queryKeys.submissions(userId);
   const query = useInfiniteQuery({
     queryKey,
     queryFn: ({ pageParam }) => profileService.getSubmissionsPage(pageParam),
@@ -52,7 +53,7 @@ export function useMySubmissions(refreshKey = 0): UseMySubmissionsResult {
 
   const refresh = useCallback(async () => {
     await queryClient.resetQueries({
-      queryKey: ["submissions", userId],
+      queryKey: queryKeys.submissions(userId),
       exact: true,
     });
   }, [queryClient, userId]);

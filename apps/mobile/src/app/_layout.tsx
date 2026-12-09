@@ -19,6 +19,7 @@ import { LoadingState } from "@/components/LoadingState";
 import { authStorageKey, supabase } from "@/lib/supabase";
 import { sessionStorage } from "@/lib/session-storage";
 import { AuthSessionContext, GUEST_STORAGE_KEY } from "@/lib/auth-session";
+import { clearQueryCache } from "@/lib/query-cache";
 import { queryClient } from "@/lib/query-client";
 import {
   createAuthReturnController,
@@ -102,7 +103,7 @@ function RootNavigator() {
       waitForWrites: () => preferencesService.waitForPendingWrites(),
       clearStorage: async () => {
         clearLiveDealsCache();
-        queryClient.clear();
+        clearQueryCache(queryClient);
         const keys = await AsyncStorage.getAllKeys();
         await AsyncStorage.multiRemove(
           withoutCleanupMarkers(
