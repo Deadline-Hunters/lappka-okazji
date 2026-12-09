@@ -99,13 +99,26 @@ export async function uploadDealImage(
   return { path: filePath, publicUrl };
 }
 
+function logCleanupFailure(path: string, error: unknown): void {
+  console.error("[dealImageService] Failed to cleanup deal image:", {
+    path,
+    error,
+  });
+}
+
 /**
  * Removes an uploaded image from `deal-images` if database insertion fails.
  */
 export async function deleteDealImage(path: string): Promise<void> {
   try {
-    await supabase.storage.from(DEAL_IMAGES_BUCKET).remove([path]);
+    const { error } = await supabase.storage
+      .from(DEAL_IMAGES_BUCKET)
+      .remove([path]);
+
+    if (error) {
+      logCleanupFailure(path, error);
+    }
   } catch (err) {
-    console.error("[dealImageService] Failed to cleanup image:", err);
+    logCleanupFailure(path, err);
   }
 }
