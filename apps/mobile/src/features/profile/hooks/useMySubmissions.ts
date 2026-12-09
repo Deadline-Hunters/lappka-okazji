@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect } from "react";
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 
+import { useAuthSession } from "@/lib/auth-session";
 import { profileService } from "../services/profileService";
 import type { MySubmissionDto } from "../types";
 
@@ -18,89 +20,65 @@ export interface UseMySubmissionsResult {
   loadMore: () => Promise<void>;
 }
 
-const LOAD_ERROR = "Nie udało się pobrać zgłoszeń.";
-
-function toError(err: unknown): Error {
-  return err instanceof Error ? err : new Error(LOAD_ERROR);
-}
-
 /**
  * The signed-in user's submission history, loaded one page at a time.
  *
- * `refresh` starts again from the newest page. A page that resolves after a
- * newer refresh started is ignored, so pages of an old list never mix into a
- * new one. A change of `refreshKey` (e.g. pull-to-refresh on the profile)
- * also starts again from the newest page.
+ * `refresh` resets the infinite query to the newest page. The query key is
+ * scoped to the signed-in user, and `refreshKey` supports profile-wide refresh.
  */
 export function useMySubmissions(refreshKey = 0): UseMySubmissionsResult {
-  const [submissions, setSubmissions] = useState<MySubmissionDto[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [isLoadingMore, setIsLoadingMore] = useState(false);
-  const [hasMore, setHasMore] = useState(false);
-  const [error, setError] = useState<Error | null>(null);
-  const [loadMoreError, setLoadMoreError] = useState<Error | null>(null);
-  // Bumped by every refresh. Responses of an older generation are dropped.
-  const generation = useRef(0);
-  const loadingMore = useRef(false);
+  const userId = useAuthSession().session?.user.id;
+  const queryClient = useQueryClient();
+  const queryKey = ["submissions", userId] as const;
+  const query = useInfiniteQuery({
+    queryKey,
+    queryFn: ({ pageParam }) => profileService.getSubmissionsPage(pageParam),
+    initialPageParam: 0,
+    getNextPageParam: (lastPage, pages) =>
+      lastPage.hasMore
+        ? pages.reduce((offset, page) => offset + page.items.length, 0)
+        : undefined,
+    enabled: Boolean(userId),
+  });
+  const {
+    data,
+    error: queryError,
+    isPending,
+    isFetchingNextPage,
+    isFetchNextPageError,
+    hasNextPage,
+    fetchNextPage,
+  } = query;
 
   const refresh = useCallback(async () => {
-    const current = ++generation.current;
-    loadingMore.current = false;
-    setIsLoading(true);
-    setIsLoadingMore(false);
-    setError(null);
-    setLoadMoreError(null);
-    try {
-      const page = await profileService.getSubmissionsPage(0);
-      if (current !== generation.current) return;
-      setSubmissions(page.items);
-      setHasMore(page.hasMore);
-    } catch (err) {
-      if (current !== generation.current) return;
-      setError(toError(err));
-    } finally {
-      if (current === generation.current) setIsLoading(false);
-    }
-  }, []);
+    await queryClient.resetQueries({
+      queryKey: ["submissions", userId],
+      exact: true,
+    });
+  }, [queryClient, userId]);
 
   const loadMore = useCallback(async () => {
-    if (loadingMore.current || !hasMore) return;
-    const current = generation.current;
-    loadingMore.current = true;
-    setIsLoadingMore(true);
-    setLoadMoreError(null);
-    try {
-      const page = await profileService.getSubmissionsPage(submissions.length);
-      if (current !== generation.current) return;
-      // A deal added since the first page shifts the offsets by one, so skip
-      // anything already on the list.
-      setSubmissions((prev) => {
-        const seen = new Set(prev.map((item) => item.id));
-        return [...prev, ...page.items.filter((item) => !seen.has(item.id))];
-      });
-      setHasMore(page.hasMore);
-    } catch (err) {
-      if (current !== generation.current) return;
-      setLoadMoreError(toError(err));
-    } finally {
-      if (current === generation.current) {
-        loadingMore.current = false;
-        setIsLoadingMore(false);
-      }
+    if (hasNextPage) {
+      await fetchNextPage();
     }
-  }, [hasMore, submissions.length]);
+  }, [fetchNextPage, hasNextPage]);
 
   useEffect(() => {
-    refresh();
+    if (refreshKey > 0) {
+      void refresh();
+    }
   }, [refresh, refreshKey]);
+
+  const submissions = data?.pages.flatMap((page) => page.items) ?? [];
+  const error = query.isError && !data ? queryError : null;
 
   return {
     submissions,
-    isLoading,
-    isLoadingMore,
-    hasMore,
+    isLoading: isPending && Boolean(userId),
+    isLoadingMore: isFetchingNextPage,
+    hasMore: hasNextPage ?? false,
     error,
-    loadMoreError,
+    loadMoreError: isFetchNextPageError ? queryError : null,
     refresh,
     loadMore,
   };

@@ -1,4 +1,3 @@
-import { markCouponsStale } from "@/features/coupons/services/couponService";
 import { resolveDealImageUrl } from "@/features/deals/services/dealImageService";
 import { clearLiveDealsCache } from "@/features/deals/services/dealsCache";
 import type { Database } from "@/lib/database.types";
@@ -266,7 +265,6 @@ export async function upsertBrand(input: UpsertBrandInput): Promise<string> {
     throw mapAdminError(error, "Nie udało się zapisać marki.");
   }
 
-  markCouponsStale();
   return data.id;
 }
 
@@ -337,7 +335,6 @@ export async function upsertCoupon(input: UpsertCouponInput): Promise<string> {
     throw mapAdminError(error, "Nie udało się zapisać kuponu.");
   }
 
-  markCouponsStale();
   return data.id;
 }
 
@@ -348,6 +345,4 @@ export async function deleteCoupon(couponId: string): Promise<void> {
     console.error("[adminService] deleteCoupon failed:", error.message);
     throw mapAdminError(error, "Nie udało się usunąć kuponu.");
   }
-
-  markCouponsStale();
 }

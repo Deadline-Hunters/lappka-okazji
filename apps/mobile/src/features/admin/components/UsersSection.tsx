@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { StyleSheet, Text, View } from "react-native";
 
 import { Badge } from "@/components/Badge";
@@ -27,52 +28,49 @@ const USER_FILTERS: readonly ChipOption<UserFilter>[] = [
 
 type Props = {
   currentUserId: string;
-  refreshKey: number;
   onToast: (message: string) => void;
 };
 
-export function UsersSection({ currentUserId, refreshKey, onToast }: Props) {
+export function UsersSection({ currentUserId, onToast }: Props) {
   const [query, setQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState(query);
   const [filter, setFilter] = useState<UserFilter>("all");
-  const [users, setUsers] = useState<AdminUserItem[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [busyUserId, setBusyUserId] = useState<string | null>(null);
+  const queryClient = useQueryClient();
+  const usersQuery = useQuery({
+    queryKey: ["admin", "users", currentUserId, debouncedQuery.trim(), filter],
+    queryFn: () => listUsers(debouncedQuery, filter),
+  });
+  const { refetch: refetchUsers } = usersQuery;
+  const users = usersQuery.data ?? [];
+  const isLoading = usersQuery.isPending;
+  const error =
+    usersQuery.isError && !usersQuery.data ? usersQuery.error.message : null;
 
   const [banTarget, setBanTarget] = useState<AdminUserItem | null>(null);
   const [banError, setBanError] = useState<string | null>(null);
   const [banSubmitting, setBanSubmitting] = useState(false);
 
-  const loadUsers = useCallback(async () => {
-    setIsLoading(true);
-    setError(null);
-    try {
-      const items = await listUsers(query, filter);
-      setUsers(items);
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Nie udało się pobrać użytkowników.",
-      );
-    } finally {
-      setIsLoading(false);
-    }
-  }, [query, filter]);
-
   useEffect(() => {
     const timer = setTimeout(() => {
-      void loadUsers();
+      setDebouncedQuery(query);
     }, 200);
     return () => clearTimeout(timer);
-  }, [loadUsers, refreshKey]);
+  }, [query]);
+
+  const loadUsers = useCallback(async () => {
+    await refetchUsers();
+  }, [refetchUsers]);
 
   const handleUnban = async (user: AdminUserItem) => {
     setBusyUserId(user.id);
     try {
       await setUserBan(user.id, false);
       onToast(`Odblokowano @${user.username}`);
-      await loadUsers();
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["admin", "users"] }),
+        queryClient.invalidateQueries({ queryKey: ["admin", "moderation"] }),
+      ]);
     } catch (err) {
       onToast(
         err instanceof Error ? err.message : "Nie udało się odblokować konta.",
@@ -90,7 +88,10 @@ export function UsersSection({ currentUserId, refreshKey, onToast }: Props) {
       await setUserBan(banTarget.id, true, reason);
       onToast(`Zablokowano @${banTarget.username}`);
       setBanTarget(null);
-      await loadUsers();
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["admin", "users"] }),
+        queryClient.invalidateQueries({ queryKey: ["admin", "moderation"] }),
+      ]);
     } catch (err) {
       setBanError(
         err instanceof Error ? err.message : "Nie udało się zablokować konta.",
@@ -109,7 +110,7 @@ export function UsersSection({ currentUserId, refreshKey, onToast }: Props) {
           ? `Zweryfikowano @${user.username}`
           : `Cofnięto weryfikację @${user.username}`,
       );
-      await loadUsers();
+      await queryClient.invalidateQueries({ queryKey: ["admin", "users"] });
     } catch (err) {
       onToast(
         err instanceof Error

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { StyleSheet, Text, View } from "react-native";
 
 import { Badge } from "@/components/Badge";
@@ -16,11 +17,11 @@ import {
   listCategories,
   listCoupons,
 } from "../services/adminService";
-import type { AdminBrand, AdminCategoryOption, AdminCoupon } from "../types";
+import type { AdminCoupon } from "../types";
 import { CouponFormModal } from "./CouponFormModal";
 
 type Props = {
-  refreshKey: number;
+  currentUserId: string;
   onToast: (message: string) => void;
 };
 
@@ -29,40 +30,48 @@ function isExpired(validUntil: string | null): boolean {
   return new Date(validUntil).getTime() <= Date.now();
 }
 
-export function CouponsSection({ refreshKey, onToast }: Props) {
-  const [coupons, setCoupons] = useState<AdminCoupon[]>([]);
-  const [brands, setBrands] = useState<AdminBrand[]>([]);
-  const [categories, setCategories] = useState<AdminCategoryOption[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
+export function CouponsSection({ currentUserId, onToast }: Props) {
+  const queryClient = useQueryClient();
+  const couponsQuery = useQuery({
+    queryKey: ["admin", "coupons", currentUserId],
+    queryFn: listCoupons,
+  });
+  const brandsQuery = useQuery({
+    queryKey: ["admin", "brands", currentUserId],
+    queryFn: listBrands,
+  });
+  const categoriesQuery = useQuery({
+    queryKey: ["admin", "categories", currentUserId],
+    queryFn: listCategories,
+  });
+  const { refetch: refetchCoupons } = couponsQuery;
+  const { refetch: refetchBrands } = brandsQuery;
+  const { refetch: refetchCategories } = categoriesQuery;
+  const coupons = couponsQuery.data ?? [];
+  const brands = brandsQuery.data ?? [];
+  const categories = categoriesQuery.data ?? [];
+  const isLoading =
+    couponsQuery.isPending ||
+    brandsQuery.isPending ||
+    categoriesQuery.isPending;
+  const error =
+    (!couponsQuery.data && couponsQuery.error?.message) ||
+    (!brandsQuery.data && brandsQuery.error?.message) ||
+    (!categoriesQuery.data && categoriesQuery.error?.message) ||
+    null;
   const [couponModalVisible, setCouponModalVisible] = useState(false);
   const [editingCoupon, setEditingCoupon] = useState<AdminCoupon | null>(null);
 
   const loadAll = useCallback(async () => {
-    setIsLoading(true);
-    setError(null);
-    try {
-      const [nextCoupons, nextBrands, nextCategories] = await Promise.all([
-        listCoupons(),
-        listBrands(),
-        listCategories(),
-      ]);
-      setCoupons(nextCoupons);
-      setBrands(nextBrands);
-      setCategories(nextCategories);
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Nie udało się załadować kuponów.",
-      );
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
+    await Promise.all([refetchCoupons(), refetchBrands(), refetchCategories()]);
+  }, [refetchBrands, refetchCategories, refetchCoupons]);
 
-  useEffect(() => {
-    void loadAll();
-  }, [loadAll, refreshKey]);
+  const invalidateCouponData = useCallback(async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["admin", "coupons"] }),
+      queryClient.invalidateQueries({ queryKey: ["coupons"] }),
+    ]);
+  }, [queryClient]);
 
   const handleDeleteCoupon = (coupon: AdminCoupon) => {
     Alert.alert(
@@ -77,7 +86,7 @@ export function CouponsSection({ refreshKey, onToast }: Props) {
             void deleteCoupon(coupon.id)
               .then(() => {
                 onToast("Usunięto kupon");
-                return loadAll();
+                return invalidateCouponData();
               })
               .catch((err) => {
                 onToast(
@@ -197,7 +206,7 @@ export function CouponsSection({ refreshKey, onToast }: Props) {
         onSaved={(isEdit) => {
           setCouponModalVisible(false);
           onToast(isEdit ? "Zaktualizowano kupon" : "Dodano nowy kupon");
-          void loadAll();
+          void invalidateCouponData();
         }}
       />
     </View>

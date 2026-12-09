@@ -1,5 +1,6 @@
 import { router, Stack } from "expo-router";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { RefreshControl, ScrollView, StyleSheet } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -9,7 +10,6 @@ import { LoadingState } from "@/components/LoadingState";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { Toast } from "@/components/Toast";
 import { profileService } from "@/features/profile/services/profileService";
-import type { UserProfileDto } from "@/features/profile/types";
 import { useAuthSession } from "@/lib/auth-session";
 import { colors, spacing } from "@/theme";
 
@@ -33,14 +33,23 @@ type ToastState = {
 
 export function AdminScreen() {
   const { session } = useAuthSession();
-  const [user, setUser] = useState<UserProfileDto | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const queryClient = useQueryClient();
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [section, setSection] = useState<AdminSection>("moderation");
-  const [refreshKey, setRefreshKey] = useState(0);
   const [toast, setToast] = useState<ToastState | null>(null);
   const toastIdRef = useRef(0);
+  const profileQuery = useQuery({
+    queryKey: ["profile", session?.user.id],
+    queryFn: profileService.getProfile,
+    enabled: Boolean(session),
+  });
+  const { refetch: refetchProfile } = profileQuery;
+  const user = profileQuery.data?.user ?? null;
+  const isLoading = profileQuery.isPending && Boolean(session);
+  const error =
+    profileQuery.isError && !profileQuery.data
+      ? profileQuery.error.message
+      : null;
 
   const showToast = useCallback((message: string) => {
     toastIdRef.current += 1;
@@ -50,34 +59,20 @@ export function AdminScreen() {
   const hideToast = useCallback(() => setToast(null), []);
 
   const loadProfile = useCallback(async () => {
-    if (!session) {
-      setIsLoading(false);
-      return;
-    }
+    await refetchProfile();
+  }, [refetchProfile]);
 
-    setError(null);
+  const handleRefresh = useCallback(async () => {
+    setIsRefreshing(true);
     try {
-      const profile = await profileService.getProfile();
-      setUser(profile.user);
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Nie udało się załadować panelu.",
-      );
+      await Promise.all([
+        loadProfile(),
+        queryClient.invalidateQueries({ queryKey: ["admin"] }),
+      ]);
     } finally {
-      setIsLoading(false);
       setIsRefreshing(false);
     }
-  }, [session]);
-
-  useEffect(() => {
-    void loadProfile();
-  }, [loadProfile]);
-
-  const handleRefresh = useCallback(() => {
-    setIsRefreshing(true);
-    setRefreshKey((prev) => prev + 1);
-    void loadProfile();
-  }, [loadProfile]);
+  }, [loadProfile, queryClient]);
 
   const hasAdminAccess = user != null && user.isAdmin && !user.isBanned;
 
@@ -143,21 +138,13 @@ export function AdminScreen() {
           />
 
           {section === "moderation" ? (
-            <ModerationSection
-              currentUserId={user.id}
-              refreshKey={refreshKey}
-              onToast={showToast}
-            />
+            <ModerationSection currentUserId={user.id} onToast={showToast} />
           ) : section === "coupons" ? (
-            <CouponsSection refreshKey={refreshKey} onToast={showToast} />
+            <CouponsSection currentUserId={user.id} onToast={showToast} />
           ) : section === "brands" ? (
-            <BrandsSection refreshKey={refreshKey} onToast={showToast} />
+            <BrandsSection currentUserId={user.id} onToast={showToast} />
           ) : (
-            <UsersSection
-              currentUserId={user.id}
-              refreshKey={refreshKey}
-              onToast={showToast}
-            />
+            <UsersSection currentUserId={user.id} onToast={showToast} />
           )}
         </ScrollView>
       )}

@@ -19,6 +19,7 @@ import { LoadingState } from "@/components/LoadingState";
 import { authStorageKey, supabase } from "@/lib/supabase";
 import { sessionStorage } from "@/lib/session-storage";
 import { AuthSessionContext, GUEST_STORAGE_KEY } from "@/lib/auth-session";
+import { queryClient } from "@/lib/query-client";
 import {
   createAuthReturnController,
   getReturnPath,
@@ -38,6 +39,7 @@ import {
 } from "@/lib/logout";
 import { PreferencesProvider } from "@/features/preferences/PreferencesProvider";
 import { preferencesService } from "@/features/preferences/services/preferencesService";
+import { QueryClientProvider } from "@tanstack/react-query";
 
 // Expo SDK 58 bug (expo/build/dom/webview-wrapper.js): on a DOM component's first render it sends
 // props to the WebView before the native view exists and doesn't catch the rejected promise.
@@ -59,7 +61,11 @@ const tokenRefresh = createTokenRefreshController(
 );
 
 export default function RootLayout() {
-  return <RootNavigator />;
+  return (
+    <QueryClientProvider client={queryClient}>
+      <RootNavigator />
+    </QueryClientProvider>
+  );
 }
 
 function RootNavigator() {
@@ -96,6 +102,7 @@ function RootNavigator() {
       waitForWrites: () => preferencesService.waitForPendingWrites(),
       clearStorage: async () => {
         clearLiveDealsCache();
+        queryClient.clear();
         const keys = await AsyncStorage.getAllKeys();
         await AsyncStorage.multiRemove(
           withoutCleanupMarkers(
