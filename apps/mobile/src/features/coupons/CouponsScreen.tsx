@@ -11,6 +11,7 @@ import { Toast } from "@/components/Toast";
 import { Alert } from "@/lib/alert";
 import { matchesQuery } from "@/lib/search";
 import { queryKeys } from "@/lib/query-cache";
+import { commonMessages, couponsMessages } from "@/messages";
 import { colors, spacing } from "@/theme";
 
 import { CouponCard } from "./components/CouponCard";
@@ -66,7 +67,7 @@ export function CouponsScreen() {
     async (showFeedback = false) => {
       const result = await refetchCoupons();
       if (result.isError && showFeedback) {
-        showToast("Nie udało się odświeżyć kuponów");
+        showToast(couponsMessages.errors.refreshFailed);
       }
     },
     [refetchCoupons, showToast],
@@ -124,7 +125,7 @@ export function CouponsScreen() {
 
   const handleCopyCode = async (code: string) => {
     await Clipboard.setStringAsync(code);
-    showToast(`Skopiowano kod ${code}`);
+    showToast(commonMessages.info.copiedCode(code));
   };
 
   const handleShowQr = (coupon: Coupon) => {
@@ -136,7 +137,7 @@ export function CouponsScreen() {
     Alert.alert(
       coupon.brandName,
       `${coupon.title}\n\n${coupon.description ?? coupon.categoryLabel}`,
-      [{ text: "OK" }],
+      [{ text: commonMessages.actions.ok }],
     );
   };
 
@@ -149,8 +150,8 @@ export function CouponsScreen() {
           placeholder="Szukaj kuponów (np. kawa, kino, KFC)"
           onFilterPress={() => {
             Alert.alert(
-              "Filtry",
-              "Filtrowanie zaawansowane (kategorie, uczelnie) w przygotowaniu.",
+              commonMessages.dialogs.filtersTitle,
+              couponsMessages.dialogs.filtersComingSoon,
             );
           }}
         />
@@ -179,18 +180,18 @@ export function CouponsScreen() {
             <EmptyState
               icon="cloud-offline-outline"
               tone="danger"
-              title="Nie udało się pobrać kuponów"
-              message="Sprawdź połączenie z internetem i spróbuj ponownie."
+              title={couponsMessages.errors.loadTitle}
+              message={commonMessages.errors.checkInternet}
               action={{
-                label: "Spróbuj ponownie",
+                label: commonMessages.actions.retry,
                 onPress: () => void refreshCoupons(),
               }}
             />
           ) : isLoading ? undefined : (
             <EmptyState
               icon="ticket-outline"
-              title="Brak kuponów"
-              message="Nie znaleziono kuponów dla wybranej frazy lub filtra. Spróbuj zmienić wyszukiwanie albo wybrać „Wszystkie”."
+              title={couponsMessages.states.emptyTitle}
+              message={couponsMessages.states.emptyMessage}
             />
           )
         }

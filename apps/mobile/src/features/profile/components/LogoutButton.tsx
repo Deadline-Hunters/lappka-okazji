@@ -3,21 +3,20 @@ import { StyleSheet } from "react-native";
 import { Button } from "@/components/Button";
 import { useAuthSession } from "@/lib/auth-session";
 import { Alert } from "@/lib/alert";
+import { commonMessages, profileMessages } from "@/messages";
 import { spacing } from "@/theme";
 
 export function LogoutButton() {
   const { signOut } = useAuthSession();
 
   const handlePress = () => {
-    const message =
-      "Czy na pewno chcesz się wylogować? Lokalne dane aplikacji, w tym preferencje, zostaną usunięte.";
     Alert.alert(
-      "Wylogowanie",
-      message,
+      profileMessages.dialogs.logoutTitle,
+      profileMessages.dialogs.logoutMessage,
       [
-        { text: "Anuluj", style: "cancel" },
+        { text: commonMessages.actions.cancel, style: "cancel" },
         {
-          text: "Wyloguj",
+          text: profileMessages.dialogs.logoutConfirm,
           style: "destructive",
           onPress: signOut,
         },

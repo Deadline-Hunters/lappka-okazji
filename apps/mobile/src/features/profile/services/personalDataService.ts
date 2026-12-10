@@ -1,4 +1,5 @@
 import { supabase } from "@/lib/supabase";
+import { profileMessages } from "@/messages";
 
 /**
  * First name, last name and email of the signed-in user.
@@ -17,8 +18,6 @@ export type RevealResult =
   | { status: "invalid_password" }
   | { status: "too_many_attempts" };
 
-const LOAD_ERROR = "Nie udało się pobrać danych osobowych.";
-
 /**
  * Loads the masked personal data. The database masks the values, so the real
  * ones never reach the app without a password.
@@ -30,7 +29,7 @@ export async function fetchMaskedPersonalData(): Promise<PersonalData> {
 
   if (error) {
     console.error("[personalDataService] Failed to load masked data");
-    throw new Error(LOAD_ERROR);
+    throw new Error(profileMessages.errors.personalDataLoadFailed);
   }
 
   return {
@@ -54,7 +53,7 @@ export async function revealPersonalData(
   // Never log the request: it contains the password.
   if (error || !data) {
     console.error("[personalDataService] Reveal request failed");
-    throw new Error("Nie udało się sprawdzić hasła. Spróbuj ponownie.");
+    throw new Error(profileMessages.errors.passwordCheckFailed);
   }
 
   switch (data.status) {
@@ -71,6 +70,6 @@ export async function revealPersonalData(
     case "too_many_attempts":
       return { status: data.status };
     default:
-      throw new Error("Nie udało się sprawdzić hasła. Spróbuj ponownie.");
+      throw new Error(profileMessages.errors.passwordCheckFailed);
   }
 }

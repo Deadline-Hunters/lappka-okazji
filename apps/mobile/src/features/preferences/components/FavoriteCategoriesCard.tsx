@@ -2,6 +2,7 @@ import { StyleSheet, View } from "react-native";
 
 import { Chip } from "@/components/FilterChips";
 import { CATEGORIES, type DealCategory } from "@/features/deals/types";
+import { preferencesMessages } from "@/messages";
 import { spacing } from "@/theme";
 
 import { PREFERENCE_CATEGORY_IDS } from "../types";
@@ -23,7 +24,7 @@ export function FavoriteCategoriesCard({ selected, onChange }: Props) {
 
   const footnote =
     selected.length === 0
-      ? "Nie wybrano kategorii, więc pokazujemy wszystkie okazje."
+      ? preferencesMessages.info.noCategoriesSelected
       : `Wybrane: ${selected.length}.`;
 
   return (

@@ -12,6 +12,7 @@ import { LoadingState } from "@/components/LoadingState";
 import { PriceTag } from "@/components/PriceTag";
 import { formatTimeAgo } from "@/lib/format";
 import { queryInvalidations, queryKeys } from "@/lib/query-cache";
+import { adminMessages, commonMessages } from "@/messages";
 import { colors, radius, spacing } from "@/theme";
 
 import {
@@ -86,11 +87,13 @@ export function ModerationSection({ currentUserId, onToast }: Props) {
     setBusyDealId(deal.id);
     try {
       await moderateDeal(deal.id, "approve");
-      onToast("Zatwierdzono okazję");
+      onToast(adminMessages.info.dealApproved);
       await queryInvalidations.moderationChanged(queryClient);
     } catch (err) {
       onToast(
-        err instanceof Error ? err.message : "Nie udało się zatwierdzić.",
+        err instanceof Error
+          ? err.message
+          : adminMessages.errors.approveDealFallback,
       );
     } finally {
       setBusyDealId(null);
@@ -104,11 +107,13 @@ export function ModerationSection({ currentUserId, onToast }: Props) {
     try {
       await moderateDeal(rejectTarget.id, "reject", reason);
       setRejectTarget(null);
-      onToast("Odrzucono okazję");
+      onToast(adminMessages.info.dealRejected);
       await queryInvalidations.moderationChanged(queryClient);
     } catch (err) {
       setModalError(
-        err instanceof Error ? err.message : "Nie udało się odrzucić okazji.",
+        err instanceof Error
+          ? err.message
+          : adminMessages.errors.rejectDealFallback,
       );
     } finally {
       setModalSubmitting(false);
@@ -122,13 +127,11 @@ export function ModerationSection({ currentUserId, onToast }: Props) {
     try {
       await setUserBan(banTarget.authorId, true, reason);
       setBanTarget(null);
-      onToast("Zablokowano autora okazji");
+      onToast(adminMessages.info.authorBanned);
       await queryInvalidations.userBanChanged(queryClient);
     } catch (err) {
       setModalError(
-        err instanceof Error
-          ? err.message
-          : "Nie udało się zablokować użytkownika.",
+        err instanceof Error ? err.message : adminMessages.errors.banUserFailed,
       );
     } finally {
       setModalSubmitting(false);
@@ -144,22 +147,22 @@ export function ModerationSection({ currentUserId, onToast }: Props) {
       />
 
       {isLoading ? (
-        <LoadingState message="Ładowanie zgłoszeń..." />
+        <LoadingState message={adminMessages.states.loadingModeration} />
       ) : error ? (
         <EmptyState
           card
           tone="danger"
           icon="alert-circle-outline"
-          title="Błąd ładowania zgłoszeń"
+          title={adminMessages.errors.loadModerationTitle}
           message={error}
-          action={{ label: "Spróbuj ponownie", onPress: loadDeals }}
+          action={{ label: commonMessages.actions.retry, onPress: loadDeals }}
         />
       ) : deals.length === 0 ? (
         <EmptyState
           card
           icon="checkmark-done-outline"
-          title="Brak okazji w tym widoku"
-          message="Wszystkie zgłoszenia z wybranego filtra zostały już sprawdzone."
+          title={adminMessages.states.emptyModerationTitle}
+          message={adminMessages.states.emptyModerationMessage}
         />
       ) : (
         <View style={styles.list}>
@@ -315,7 +318,7 @@ export function ModerationSection({ currentUserId, onToast }: Props) {
         title="Odrzuć okazję"
         subtitle={
           rejectTarget
-            ? `Okazja „${rejectTarget.title}” zostanie ukryta dla użytkowników.`
+            ? adminMessages.dialogs.rejectDealSubtitle(rejectTarget.title)
             : undefined
         }
         placeholder="Np. Nieaktualna promocja lub błędny sklep"
@@ -333,7 +336,7 @@ export function ModerationSection({ currentUserId, onToast }: Props) {
         title="Zablokuj autora"
         subtitle={
           banTarget?.authorUsername
-            ? `Konto @${banTarget.authorUsername} straci możliwość dodawania okazji, głosowania i zgłaszania.`
+            ? adminMessages.dialogs.banAuthorSubtitle(banTarget.authorUsername)
             : undefined
         }
         placeholder="Np. Wielokrotne spamowanie"

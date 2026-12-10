@@ -1,6 +1,7 @@
 import { getRandomBytes } from "expo-crypto";
 
 import { supabase } from "@/lib/supabase";
+import { dealsMessages } from "@/messages";
 
 const DEAL_IMAGES_BUCKET = "deal-images";
 const MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
@@ -62,13 +63,11 @@ export async function uploadDealImage(
     console.error("[dealImageService] Failed to read selected deal image:", {
       error: err,
     });
-    throw new Error(
-      "Nie udało się odczytać wybranego zdjęcia. Wybierz inne zdjęcie.",
-    );
+    throw new Error(dealsMessages.errors.imageReadFailed);
   }
 
   if (blob.size > MAX_IMAGE_SIZE_BYTES) {
-    throw new Error("Zdjęcie jest za duże (maksymalny rozmiar to 5 MB).");
+    throw new Error(dealsMessages.errors.imageTooLarge);
   }
 
   const { extension, contentType } = resolveImageFormat(blob.type, imageUri);
@@ -87,9 +86,7 @@ export async function uploadDealImage(
       path: filePath,
       error: uploadError,
     });
-    throw new Error(
-      "Nie udało się przesłać zdjęcia. Sprawdź połączenie i spróbuj ponownie.",
-    );
+    throw new Error(dealsMessages.errors.imageUploadFailed);
   }
 
   const {

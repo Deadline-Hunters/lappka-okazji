@@ -8,6 +8,7 @@ import { EmptyState } from "@/components/EmptyState";
 import { LoadingState } from "@/components/LoadingState";
 import { Alert } from "@/lib/alert";
 import { queryInvalidations, queryKeys } from "@/lib/query-cache";
+import { adminMessages, commonMessages } from "@/messages";
 import { colors, radius, spacing } from "@/theme";
 
 import { deleteBrand, listBrands } from "../services/adminService";
@@ -42,27 +43,31 @@ export function BrandsSection({ currentUserId, onToast }: Props) {
   }, [queryClient]);
 
   const handleDeleteBrand = (brand: AdminBrand) => {
-    Alert.alert("Usunąć markę?", `Marka „${brand.name}” zostanie usunięta.`, [
-      { text: "Anuluj", style: "cancel" },
-      {
-        text: "Usuń",
-        style: "destructive",
-        onPress: () => {
-          void deleteBrand(brand.id)
-            .then(() => {
-              onToast("Usunięto markę");
-              return invalidateBrandData();
-            })
-            .catch((err) => {
-              onToast(
-                err instanceof Error
-                  ? err.message
-                  : "Nie udało się usunąć marki.",
-              );
-            });
+    Alert.alert(
+      adminMessages.dialogs.deleteBrandTitle,
+      adminMessages.dialogs.deleteBrandMessage(brand.name),
+      [
+        { text: commonMessages.actions.cancel, style: "cancel" },
+        {
+          text: commonMessages.actions.delete,
+          style: "destructive",
+          onPress: () => {
+            void deleteBrand(brand.id)
+              .then(() => {
+                onToast(adminMessages.info.brandDeleted);
+                return invalidateBrandData();
+              })
+              .catch((err) => {
+                onToast(
+                  err instanceof Error
+                    ? err.message
+                    : adminMessages.errors.deleteBrandFailed,
+                );
+              });
+          },
         },
-      },
-    ]);
+      ],
+    );
   };
 
   return (
@@ -77,22 +82,22 @@ export function BrandsSection({ currentUserId, onToast }: Props) {
       />
 
       {isLoading ? (
-        <LoadingState message="Ładowanie marek..." />
+        <LoadingState message={adminMessages.states.loadingBrands} />
       ) : error ? (
         <EmptyState
           card
           tone="danger"
           icon="alert-circle-outline"
-          title="Błąd ładowania"
+          title={commonMessages.errors.loadTitle}
           message={error}
-          action={{ label: "Spróbuj ponownie", onPress: loadBrands }}
+          action={{ label: commonMessages.actions.retry, onPress: loadBrands }}
         />
       ) : brands.length === 0 ? (
         <EmptyState
           card
           icon="storefront-outline"
-          title="Brak marek"
-          message="Dodaj markę, aby przypisywać do niej kupony i okazje."
+          title={adminMessages.states.emptyBrandsTitle}
+          message={adminMessages.states.emptyBrandsMessage}
         />
       ) : (
         <View style={styles.list}>
@@ -148,7 +153,11 @@ export function BrandsSection({ currentUserId, onToast }: Props) {
         onClose={() => setBrandModalVisible(false)}
         onSaved={(isEdit) => {
           setBrandModalVisible(false);
-          onToast(isEdit ? "Zaktualizowano markę" : "Dodano nową markę");
+          onToast(
+            isEdit
+              ? adminMessages.info.brandUpdated
+              : adminMessages.info.brandCreated,
+          );
           void invalidateBrandData();
         }}
       />
