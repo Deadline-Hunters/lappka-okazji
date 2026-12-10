@@ -9,7 +9,7 @@ import { useMySubmissions } from "../hooks/useMySubmissions";
 import { SubmissionCard } from "./SubmissionCard";
 
 interface Props {
-  // Bump it to reload the history from the newest page.
+  // Bump it to refetch the loaded history pages (e.g. pull-to-refresh).
   refreshKey?: number;
 }
 

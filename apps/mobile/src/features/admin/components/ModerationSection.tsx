@@ -1,5 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Image, StyleSheet, Text, View } from "react-native";
 
 import { Badge, type BadgeTone } from "@/components/Badge";
@@ -10,6 +11,7 @@ import { FilterChips, type ChipOption } from "@/components/FilterChips";
 import { LoadingState } from "@/components/LoadingState";
 import { PriceTag } from "@/components/PriceTag";
 import { formatTimeAgo } from "@/lib/format";
+import { queryInvalidations, queryKeys } from "@/lib/query-cache";
 import { colors, radius, spacing } from "@/theme";
 
 import {
@@ -53,20 +55,21 @@ const STATUS_BADGE: Record<
 
 type Props = {
   currentUserId: string;
-  refreshKey: number;
   onToast: (message: string) => void;
 };
 
-export function ModerationSection({
-  currentUserId,
-  refreshKey,
-  onToast,
-}: Props) {
+export function ModerationSection({ currentUserId, onToast }: Props) {
   const [filter, setFilter] = useState<ModerationFilter>("queue");
-  const [deals, setDeals] = useState<ModerationDealItem[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [busyDealId, setBusyDealId] = useState<string | null>(null);
+  const queryClient = useQueryClient();
+  const query = useQuery({
+    queryKey: queryKeys.admin.moderation.list(currentUserId, filter),
+    queryFn: () => listModerationDeals(filter),
+  });
+  const { refetch: refetchDeals } = query;
+  const deals = query.data ?? [];
+  const isLoading = query.isPending;
+  const error = query.isError && !query.data ? query.error.message : null;
 
   const [rejectTarget, setRejectTarget] = useState<ModerationDealItem | null>(
     null,
@@ -76,32 +79,15 @@ export function ModerationSection({
   const [modalSubmitting, setModalSubmitting] = useState(false);
 
   const loadDeals = useCallback(async () => {
-    setIsLoading(true);
-    setError(null);
-    try {
-      const items = await listModerationDeals(filter);
-      setDeals(items);
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Nie udało się pobrać kolejki zgłoszeń.",
-      );
-    } finally {
-      setIsLoading(false);
-    }
-  }, [filter]);
-
-  useEffect(() => {
-    void loadDeals();
-  }, [loadDeals, refreshKey]);
+    await refetchDeals();
+  }, [refetchDeals]);
 
   const handleApprove = async (deal: ModerationDealItem) => {
     setBusyDealId(deal.id);
     try {
       await moderateDeal(deal.id, "approve");
       onToast("Zatwierdzono okazję");
-      await loadDeals();
+      await queryInvalidations.moderationChanged(queryClient);
     } catch (err) {
       onToast(
         err instanceof Error ? err.message : "Nie udało się zatwierdzić.",
@@ -119,7 +105,7 @@ export function ModerationSection({
       await moderateDeal(rejectTarget.id, "reject", reason);
       setRejectTarget(null);
       onToast("Odrzucono okazję");
-      await loadDeals();
+      await queryInvalidations.moderationChanged(queryClient);
     } catch (err) {
       setModalError(
         err instanceof Error ? err.message : "Nie udało się odrzucić okazji.",
@@ -137,7 +123,7 @@ export function ModerationSection({
       await setUserBan(banTarget.authorId, true, reason);
       setBanTarget(null);
       onToast("Zablokowano autora okazji");
-      await loadDeals();
+      await queryInvalidations.userBanChanged(queryClient);
     } catch (err) {
       setModalError(
         err instanceof Error

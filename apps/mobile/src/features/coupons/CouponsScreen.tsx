@@ -1,13 +1,8 @@
 import * as Clipboard from "expo-clipboard";
 import { useFocusEffect } from "expo-router";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  AppState,
-  FlatList,
-  RefreshControl,
-  StyleSheet,
-  View,
-} from "react-native";
+import { useCallback, useMemo, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { FlatList, RefreshControl, StyleSheet, View } from "react-native";
 
 import { EmptyState } from "@/components/EmptyState";
 import { FilterChips } from "@/components/FilterChips";
@@ -15,11 +10,12 @@ import { SearchBar } from "@/components/SearchBar";
 import { Toast } from "@/components/Toast";
 import { Alert } from "@/lib/alert";
 import { matchesQuery } from "@/lib/search";
+import { queryKeys } from "@/lib/query-cache";
 import { colors, spacing } from "@/theme";
 
 import { CouponCard } from "./components/CouponCard";
 import { CouponQrModal } from "./components/CouponQrModal";
-import { fetchCoupons, getCouponsVersion } from "./services/couponService";
+import { fetchCoupons } from "./services/couponService";
 import {
   COUPON_FILTERS,
   isEndingSoon,
@@ -27,17 +23,14 @@ import {
   type CouponFilter,
 } from "./types";
 
-const BACKGROUND_REFRESH_DELAY_MS = 5 * 60 * 1000;
-
 type ToastState = {
   id: number;
   message: string;
 };
 
+const EMPTY_COUPONS: Coupon[] = [];
+
 export function CouponsScreen() {
-  const [coupons, setCoupons] = useState<Coupon[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [filter, setFilter] = useState<CouponFilter>("all");
@@ -46,8 +39,21 @@ export function CouponsScreen() {
   const [toast, setToast] = useState<ToastState | null>(null);
 
   const toastId = useRef(0);
-  const backgroundedAt = useRef<number | null>(null);
-  const loadedVersion = useRef(getCouponsVersion());
+  const couponsQuery = useQuery({
+    queryKey: queryKeys.coupons.all,
+    queryFn: fetchCoupons,
+    staleTime: 5 * 60 * 1000,
+  });
+  const {
+    data: couponData,
+    isPending,
+    isError,
+    isStale,
+    refetch: refetchCoupons,
+  } = couponsQuery;
+  const coupons = couponData ?? EMPTY_COUPONS;
+  const isLoading = isPending;
+  const error = isError && !couponData;
 
   const showToast = useCallback((message: string) => {
     toastId.current += 1;
@@ -56,69 +62,28 @@ export function CouponsScreen() {
 
   const hideToast = useCallback(() => setToast(null), []);
 
-  // Returns false when the request failed, so refreshes can tell the user.
-  const loadCoupons = useCallback(async () => {
-    const fetchVersion = getCouponsVersion();
-    try {
-      const nextCoupons = await fetchCoupons();
-      loadedVersion.current = fetchVersion;
-      setCoupons(nextCoupons);
-      setError(false);
-      return true;
-    } catch (error) {
-      console.error("Failed to load coupons", error);
-      // The error state is the list's empty component, so the list is cleared to make it show.
-      setCoupons([]);
-      setError(true);
-      return false;
-    }
-  }, []);
-
-  // Refreshes also show a toast, so the failure is noticed even if the user wasn't looking at the list.
-  const refreshCoupons = useCallback(async () => {
-    if (!(await loadCoupons())) {
-      showToast("Nie udało się odświeżyć kuponów");
-    }
-  }, [loadCoupons, showToast]);
-
-  useEffect(() => {
-    loadCoupons().finally(() => setIsLoading(false));
-  }, [loadCoupons]);
+  const refreshCoupons = useCallback(
+    async (showFeedback = false) => {
+      const result = await refetchCoupons();
+      if (result.isError && showFeedback) {
+        showToast("Nie udało się odświeżyć kuponów");
+      }
+    },
+    [refetchCoupons, showToast],
+  );
 
   useFocusEffect(
     useCallback(() => {
-      if (loadedVersion.current !== getCouponsVersion()) {
+      if (isStale) {
         void refreshCoupons();
       }
-    }, [refreshCoupons]),
+    }, [isStale, refreshCoupons]),
   );
-
-  // Refresh stale data when the app has been in the background for a while.
-  useEffect(() => {
-    const subscription = AppState.addEventListener("change", (nextState) => {
-      if (nextState !== "active") {
-        backgroundedAt.current ??= Date.now();
-        return;
-      }
-
-      const leftAt = backgroundedAt.current;
-      backgroundedAt.current = null;
-
-      if (
-        leftAt !== null &&
-        Date.now() - leftAt >= BACKGROUND_REFRESH_DELAY_MS
-      ) {
-        void refreshCoupons();
-      }
-    });
-
-    return () => subscription.remove();
-  }, [refreshCoupons]);
 
   const handleRefresh = useCallback(async () => {
     setRefreshing(true);
     try {
-      await refreshCoupons();
+      await refreshCoupons(true);
     } finally {
       setRefreshing(false);
     }
@@ -216,7 +181,10 @@ export function CouponsScreen() {
               tone="danger"
               title="Nie udało się pobrać kuponów"
               message="Sprawdź połączenie z internetem i spróbuj ponownie."
-              action={{ label: "Spróbuj ponownie", onPress: loadCoupons }}
+              action={{
+                label: "Spróbuj ponownie",
+                onPress: () => void refreshCoupons(),
+              }}
             />
           ) : isLoading ? undefined : (
             <EmptyState

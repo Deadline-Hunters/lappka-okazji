@@ -104,6 +104,7 @@ Helpers:
 - `features/deals/search.ts`: `matchesDealSearch`, used by the deals list and the map.
 - `features/deals/categories.ts`: `CategoryFilter` (`"all"`, `"favorites"` or a category), `categoryFilterOptions` (all, for the sheet), `quickCategoryOptions` ("Wszystkie", "Ulubione" + the 4 categories with the most deals, plus the selected one) and `matchesCategory`.
 - `features/deals/useCategoryFilter.ts`: category filter state (used by Mapa). It defaults to "Ulubione" when favorite categories are set in Preferencje (`usePreferences()` from `features/preferences/PreferencesProvider`).
+- Server query state uses TanStack Query (`src/lib/query-client.ts` and `src/lib/query-cache.ts`, provider in `src/app/_layout.tsx`) for profile, submission history, coupons and admin lists. Define query keys and mutation invalidations in `query-cache.ts`; include the user ID in private query keys and clear the query client on logout. The deals live store and map viewport cache remain specialized.
 
 **Filter pattern:** chips under the search bar show the most common options, and the search bar's "Filtry" button opens a `FilterSheet` with all of them. A pick from the sheet also gets a chip. Mapa uses this for deal categories. On Okazje and Kupony the "Filtry" button is still a placeholder alert.
 

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { StyleSheet, Text, View } from "react-native";
 
 import { Button } from "@/components/Button";
@@ -6,6 +7,7 @@ import { Card } from "@/components/Card";
 import { EmptyState } from "@/components/EmptyState";
 import { LoadingState } from "@/components/LoadingState";
 import { Alert } from "@/lib/alert";
+import { queryInvalidations, queryKeys } from "@/lib/query-cache";
 import { colors, radius, spacing } from "@/theme";
 
 import { deleteBrand, listBrands } from "../services/adminService";
@@ -13,36 +15,31 @@ import type { AdminBrand } from "../types";
 import { BrandFormModal } from "./BrandFormModal";
 
 type Props = {
-  refreshKey: number;
+  currentUserId: string;
   onToast: (message: string) => void;
 };
 
-export function BrandsSection({ refreshKey, onToast }: Props) {
-  const [brands, setBrands] = useState<AdminBrand[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
+export function BrandsSection({ currentUserId, onToast }: Props) {
+  const queryClient = useQueryClient();
+  const brandsQuery = useQuery({
+    queryKey: queryKeys.admin.brands.list(currentUserId),
+    queryFn: listBrands,
+  });
+  const { refetch: refetchBrands } = brandsQuery;
+  const brands = brandsQuery.data ?? [];
+  const isLoading = brandsQuery.isPending;
+  const error =
+    brandsQuery.isError && !brandsQuery.data ? brandsQuery.error.message : null;
   const [brandModalVisible, setBrandModalVisible] = useState(false);
   const [editingBrand, setEditingBrand] = useState<AdminBrand | null>(null);
 
   const loadBrands = useCallback(async () => {
-    setIsLoading(true);
-    setError(null);
-    try {
-      const nextBrands = await listBrands();
-      setBrands(nextBrands);
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Nie udało się załadować marek.",
-      );
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
+    await refetchBrands();
+  }, [refetchBrands]);
 
-  useEffect(() => {
-    void loadBrands();
-  }, [loadBrands, refreshKey]);
+  const invalidateBrandData = useCallback(async () => {
+    await queryInvalidations.brandChanged(queryClient);
+  }, [queryClient]);
 
   const handleDeleteBrand = (brand: AdminBrand) => {
     Alert.alert("Usunąć markę?", `Marka „${brand.name}” zostanie usunięta.`, [
@@ -54,7 +51,7 @@ export function BrandsSection({ refreshKey, onToast }: Props) {
           void deleteBrand(brand.id)
             .then(() => {
               onToast("Usunięto markę");
-              return loadBrands();
+              return invalidateBrandData();
             })
             .catch((err) => {
               onToast(
@@ -152,7 +149,7 @@ export function BrandsSection({ refreshKey, onToast }: Props) {
         onSaved={(isEdit) => {
           setBrandModalVisible(false);
           onToast(isEdit ? "Zaktualizowano markę" : "Dodano nową markę");
-          void loadBrands();
+          void invalidateBrandData();
         }}
       />
     </View>

@@ -1,4 +1,6 @@
 import { DEFAULT_CENTER, type LatLng } from "@/lib/geo";
+import { queryInvalidations } from "@/lib/query-cache";
+import { queryClient } from "@/lib/query-client";
 import { supabase } from "@/lib/supabase";
 
 import type { Deal, DealCategory } from "../types";
@@ -143,6 +145,7 @@ export async function submitDeal(
       };
 
       recordSubmittedDeal(optimisticDeal);
+      void queryInvalidations.dealSubmitted(queryClient, userId);
       void fetchApprovedDeals(prepared.dealCoordinates, { force: true });
     },
   });

@@ -1,5 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback } from "react";
+import { useQuery } from "@tanstack/react-query";
 
+import { useAuthSession } from "@/lib/auth-session";
+import { queryKeys } from "@/lib/query-cache";
 import { profileService } from "../services/profileService";
 import type { ProfileDto } from "../types";
 
@@ -14,35 +17,21 @@ export interface UseProfileResult {
  * Hook for managing user profile state, loading status, and errors.
  */
 export function useProfile(): UseProfileResult {
-  const [profile, setProfile] = useState<ProfileDto | null>(null);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
-  const [error, setError] = useState<Error | null>(null);
-
-  const fetchProfile = useCallback(async () => {
-    try {
-      setIsLoading(true);
-      setError(null);
-      const data = await profileService.getProfile();
-      setProfile(data);
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err
-          : new Error("Nie udało się pobrać profilu użytkownika."),
-      );
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchProfile();
-  }, [fetchProfile]);
+  const userId = useAuthSession().session?.user.id;
+  const query = useQuery({
+    queryKey: queryKeys.profile(userId),
+    queryFn: profileService.getProfile,
+    enabled: Boolean(userId),
+  });
+  const { refetch: refetchProfile } = query;
+  const refetch = useCallback(async () => {
+    await refetchProfile();
+  }, [refetchProfile]);
 
   return {
-    profile,
-    isLoading,
-    error,
-    refetch: fetchProfile,
+    profile: query.data ?? null,
+    isLoading: query.isPending && Boolean(userId),
+    error: query.error ?? null,
+    refetch,
   };
 }

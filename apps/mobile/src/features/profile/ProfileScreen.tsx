@@ -19,9 +19,15 @@ function UserProfile() {
   const { profile, isLoading, error, refetch } = useProfile();
   // Bumped by pull-to-refresh so "Moje zgłoszenia" reloads with the profile.
   const [submissionsRefreshKey, setSubmissionsRefreshKey] = useState(0);
-  const refreshAll = useCallback(() => {
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const refreshAll = useCallback(async () => {
+    setIsRefreshing(true);
     setSubmissionsRefreshKey((key) => key + 1);
-    refetch();
+    try {
+      await refetch();
+    } finally {
+      setIsRefreshing(false);
+    }
   }, [refetch]);
   const submissionsCount = profile?.stats.submissionsCount;
   const sectionTitle =
@@ -59,7 +65,7 @@ function UserProfile() {
       keyboardDismissMode="on-drag"
       refreshControl={
         <RefreshControl
-          refreshing={isLoading}
+          refreshing={isRefreshing}
           onRefresh={refreshAll}
           tintColor={colors.primary}
           colors={[colors.primary]}
