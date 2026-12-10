@@ -3,6 +3,7 @@ import { normalizeText } from "@/lib/search";
 // Polish vulgarisms dictionary (inflected forms) based on:
 // https://gist.github.com/sylweriusz/8b41d76c9cfb49635eb37dc6af0ab257
 // Stored normalized (lowercase, without Polish diacritics) for O(1) whole-word lookup.
+// Keep in sync with the SQL dictionary; see supabase/tests/profanity-dictionary.test.mjs.
 const POLISH_VULGARISMS_PACKED = [
   "brandzlowac brandzlowal brandzlowala brandzlowalaby brandzlowalabym",
   "brandzlowalabys brandzlowalam brandzlowalas brandzlowalby brandzlowalbym",
