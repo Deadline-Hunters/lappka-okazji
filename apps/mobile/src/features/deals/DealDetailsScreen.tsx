@@ -24,6 +24,7 @@ import { useUserLocation } from "@/features/map/useUserLocation";
 import { Alert } from "@/lib/alert";
 import { useRequireAccount } from "@/lib/auth-session";
 import { formatPrice } from "@/lib/format";
+import { commonMessages, dealsMessages } from "@/messages";
 import { colors, spacing } from "@/theme";
 
 import { DealHeroCard } from "./components/DealHeroCard";
@@ -78,7 +79,11 @@ export function DealDetailsScreen() {
 
     const nextBookmarked = !isBookmarked;
     toggleBookmark(deal.id);
-    showToast(nextBookmarked ? "Zapisano okazję" : "Usunięto z zapisanych");
+    showToast(
+      nextBookmarked
+        ? dealsMessages.info.bookmarked
+        : dealsMessages.info.bookmarkRemoved,
+    );
   }, [deal, isBookmarked, requireAccount, toggleBookmark, showToast]);
 
   const handleShare = useCallback(async () => {
@@ -93,7 +98,12 @@ export function DealDetailsScreen() {
     const priceSuffix = priceText ? ` (${priceText})` : "";
     try {
       await Share.share({
-        message: `${deal.title}${priceSuffix} w ${deal.storeName}, ${deal.address} – znalezione w Łappce Okazji!`,
+        message: dealsMessages.info.shareMessage(
+          deal.title,
+          priceSuffix,
+          deal.storeName,
+          deal.address,
+        ),
       });
     } catch {
       // User dismissed or sharing is unavailable on this device.
@@ -103,7 +113,7 @@ export function DealDetailsScreen() {
   const handleCopyCode = useCallback(
     async (code: string) => {
       await Clipboard.setStringAsync(code);
-      showToast(`Skopiowano kod ${code}`);
+      showToast(commonMessages.info.copiedCode(code));
     },
     [showToast],
   );
@@ -117,8 +127,8 @@ export function DealDetailsScreen() {
       if (!isClearing) {
         showToast(
           nextVote === "up"
-            ? "Dziękujemy za potwierdzenie!"
-            : "Zgłoszono brak okazji",
+            ? dealsMessages.info.voteConfirmed
+            : dealsMessages.info.voteDenied,
         );
       }
     },
@@ -150,17 +160,17 @@ export function DealDetailsScreen() {
       await Linking.openURL(url);
     } catch {
       Alert.alert(
-        "Nie udało się otworzyć map",
-        "Sprawdź, czy masz zainstalowaną aplikację z mapami lub przeglądarkę.",
+        dealsMessages.errors.openMapsTitle,
+        dealsMessages.errors.openMapsMessage,
       );
     }
   }, [deal]);
 
   const handleReport = useCallback(() => {
     Alert.alert(
-      "Zgłoś ofertę",
-      "Zgłaszanie nieprawidłowych lub wygasłych ofert będzie dostępne po podłączeniu bazy danych.",
-      [{ text: "OK" }],
+      dealsMessages.dialogs.reportTitle,
+      dealsMessages.dialogs.reportComingSoon,
+      [{ text: commonMessages.actions.ok }],
     );
   }, []);
 
@@ -172,7 +182,7 @@ export function DealDetailsScreen() {
           onBack={handleBack}
           style={styles.header}
         />
-        <LoadingState message="Wczytywanie szczegółów okazji..." />
+        <LoadingState message={dealsMessages.states.loadingDetails} />
       </SafeAreaView>
     );
   }
@@ -188,9 +198,9 @@ export function DealDetailsScreen() {
         <EmptyState
           icon="cloud-offline-outline"
           tone="danger"
-          title="Nie udało się pobrać okazji"
+          title={dealsMessages.errors.loadDetailsTitle}
           message={error}
-          action={{ label: "Spróbuj ponownie", onPress: reload }}
+          action={{ label: commonMessages.actions.retry, onPress: reload }}
           fill
         />
       </SafeAreaView>
@@ -208,8 +218,8 @@ export function DealDetailsScreen() {
         <EmptyState
           icon="alert-circle-outline"
           tone="danger"
-          title="Nie znaleziono okazji"
-          message="Ta okazja mogła wygasnąć lub zostać usunięta."
+          title={dealsMessages.errors.notFoundTitle}
+          message={dealsMessages.errors.notFoundMessage}
           action={{ label: "Wróć do okazji", onPress: handleBack }}
           fill
         />

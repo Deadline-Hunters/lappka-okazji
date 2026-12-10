@@ -16,6 +16,7 @@ import { DealsInteractionProvider } from "@/features/deals/deals-interaction";
 import { clearLiveDealsCache } from "@/features/deals/services/dealsCache";
 import { EmptyState } from "@/components/EmptyState";
 import { LoadingState } from "@/components/LoadingState";
+import { commonMessages, sessionMessages } from "@/messages";
 import { authStorageKey, supabase } from "@/lib/supabase";
 import { sessionStorage } from "@/lib/session-storage";
 import { AuthSessionContext, GUEST_STORAGE_KEY } from "@/lib/auth-session";
@@ -311,11 +312,13 @@ function RootNavigator() {
   ]);
 
   if (isLoading) {
-    return <LoadingState message="Ładowanie sesji..." fill />;
+    return (
+      <LoadingState message={sessionMessages.states.loadingSession} fill />
+    );
   }
 
   if (logoutState === "running") {
-    return <LoadingState message="Wylogowywanie..." fill />;
+    return <LoadingState message={sessionMessages.states.loggingOut} fill />;
   }
 
   if (logoutState === "failed") {
@@ -326,12 +329,12 @@ function RootNavigator() {
         icon="alert-circle-outline"
         title={
           cleanupMode.current === "reset"
-            ? "Nie udało się zresetować sesji"
-            : "Nie udało się zakończyć wylogowania"
+            ? sessionMessages.errors.resetTitle
+            : sessionMessages.errors.logoutTitle
         }
-        message="Nie udało się wyczyścić sesji lub danych lokalnych. Spróbuj ponownie."
+        message={sessionMessages.errors.cleanupFailed}
         action={{
-          label: "Spróbuj ponownie",
+          label: commonMessages.actions.retry,
           onPress: () => startCleanup(cleanupMode.current),
         }}
       />
@@ -344,8 +347,8 @@ function RootNavigator() {
         fill
         tone="danger"
         icon="alert-circle-outline"
-        title="Wylogowano na tym urządzeniu"
-        message="Nie udało się potwierdzić wylogowania na serwerze. Sesje na serwerze mogą być nadal aktywne."
+        title={sessionMessages.errors.serverLogoutWarningTitle}
+        message={sessionMessages.errors.serverLogoutWarning}
         action={{
           label: "Przejdź do logowania",
           onPress: () => setLogoutState("complete"),
@@ -360,10 +363,10 @@ function RootNavigator() {
         fill
         tone="danger"
         icon="alert-circle-outline"
-        title="Nie udało się wczytać sesji"
-        message="Sprawdź połączenie i spróbuj ponownie. Jeśli problem nie ustępuje, zresetuj sesję, aby zalogować się ponownie. Lokalne dane konta zostaną usunięte."
+        title={sessionMessages.errors.loadTitle}
+        message={sessionMessages.errors.loadMessage}
         action={{
-          label: "Spróbuj ponownie",
+          label: commonMessages.actions.retry,
           onPress: () => setLoadAttempt((attempt) => attempt + 1),
         }}
         secondaryAction={{

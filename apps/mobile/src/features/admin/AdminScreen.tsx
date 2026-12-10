@@ -12,6 +12,7 @@ import { Toast } from "@/components/Toast";
 import { profileService } from "@/features/profile/services/profileService";
 import { useAuthSession } from "@/lib/auth-session";
 import { queryInvalidations, queryKeys } from "@/lib/query-cache";
+import { adminMessages, commonMessages } from "@/messages";
 import { colors, spacing } from "@/theme";
 
 import { BrandsSection } from "./components/BrandsSection";
@@ -85,32 +86,38 @@ export function AdminScreen() {
       />
 
       {isLoading ? (
-        <LoadingState message="Sprawdzanie uprawnień..." fill />
+        <LoadingState message={adminMessages.states.checkingPermissions} fill />
       ) : !session ? (
         <EmptyState
           fill
           icon="lock-closed-outline"
-          title="Wymagane logowanie"
-          message="Zaloguj się na konto administratora."
-          action={{ label: "Wróć", onPress: () => router.back() }}
+          title={adminMessages.errors.loginRequiredTitle}
+          message={adminMessages.errors.loginRequiredMessage}
+          action={{
+            label: commonMessages.actions.back,
+            onPress: () => router.back(),
+          }}
         />
       ) : error ? (
         <EmptyState
           fill
           tone="danger"
           icon="alert-circle-outline"
-          title="Nie udało się otworzyć panelu"
+          title={adminMessages.errors.openPanelTitle}
           message={error}
-          action={{ label: "Spróbuj ponownie", onPress: loadProfile }}
+          action={{ label: commonMessages.actions.retry, onPress: loadProfile }}
         />
       ) : !hasAdminAccess ? (
         <EmptyState
           fill
           tone="danger"
           icon="shield-outline"
-          title="Brak dostępu"
-          message="Ten ekran jest dostępny wyłącznie dla aktywnych kont administratorów."
-          action={{ label: "Wróć", onPress: () => router.back() }}
+          title={adminMessages.errors.accessDeniedTitle}
+          message={adminMessages.errors.accessDeniedMessage}
+          action={{
+            label: commonMessages.actions.back,
+            onPress: () => router.back(),
+          }}
         />
       ) : (
         <ScrollView

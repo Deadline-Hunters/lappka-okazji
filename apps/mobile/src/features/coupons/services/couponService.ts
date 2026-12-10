@@ -1,5 +1,6 @@
 import type { Database } from "@/lib/database.types";
 import { supabase } from "@/lib/supabase";
+import { couponsMessages } from "@/messages";
 
 import type { Coupon } from "../types";
 
@@ -41,7 +42,8 @@ export async function fetchCoupons(): Promise<Coupon[]> {
     .overrideTypes<CouponRow[], { merge: false }>();
 
   if (error) {
-    throw new Error(`Failed to fetch coupons: ${error.message}`);
+    console.error("[couponService] Failed to fetch coupons:", error.message);
+    throw new Error(couponsMessages.errors.loadFailed);
   }
 
   return (data ?? []).map((row): Coupon => ({

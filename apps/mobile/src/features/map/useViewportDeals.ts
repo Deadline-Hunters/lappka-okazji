@@ -4,6 +4,7 @@ import { mapDealsNearRow } from "@/features/deals/services/dealsService";
 import type { Deal } from "@/features/deals/types";
 import { useAuthSession } from "@/lib/auth-session";
 import { supabase } from "@/lib/supabase";
+import { mapMessages } from "@/messages";
 
 import {
   boundsCenter,
@@ -21,10 +22,6 @@ const DEBOUNCE_MS = 300;
 const AREA_PADDING = 0.5;
 // Pins per request. One extra row tells us the area has more.
 const DEALS_LIMIT = 300;
-
-export const ZOOM_IN_MESSAGE = "Przybliż mapę, żeby zobaczyć więcej okazji.";
-const LOAD_ERROR =
-  "Nie udało się pobrać okazji z tego obszaru. Sprawdź połączenie.";
 
 type ViewportDealsState = {
   deals: Deal[];
@@ -93,7 +90,7 @@ export function useViewportDeals() {
       setState((previous) => ({
         ...previous,
         isLoading: false,
-        error: LOAD_ERROR,
+        error: mapMessages.errors.loadAreaFailed,
       }));
       return;
     }
