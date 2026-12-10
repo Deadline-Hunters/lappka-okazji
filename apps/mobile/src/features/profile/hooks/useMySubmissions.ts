@@ -1,5 +1,5 @@
-import { useCallback, useEffect } from "react";
-import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo } from "react";
+import { useInfiniteQuery } from "@tanstack/react-query";
 
 import { useAuthSession } from "@/lib/auth-session";
 import { queryKeys } from "@/lib/query-cache";
@@ -10,6 +10,8 @@ export interface UseMySubmissionsResult {
   submissions: MySubmissionDto[];
   // First page is loading and nothing is shown yet.
   isLoading: boolean;
+  // Any page is being fetched (initial load, refresh or load more).
+  isFetching: boolean;
   // An older page is loading below the list.
   isLoadingMore: boolean;
   hasMore: boolean;
@@ -24,12 +26,12 @@ export interface UseMySubmissionsResult {
 /**
  * The signed-in user's submission history, loaded one page at a time.
  *
- * `refresh` resets the infinite query to the newest page. The query key is
- * scoped to the signed-in user, and `refreshKey` supports profile-wide refresh.
+ * `refresh` refetches the loaded pages without clearing them, so the list
+ * stays on screen. The query key is scoped to the signed-in user, and
+ * `refreshKey` supports profile-wide refresh.
  */
 export function useMySubmissions(refreshKey = 0): UseMySubmissionsResult {
   const userId = useAuthSession().session?.user.id;
-  const queryClient = useQueryClient();
   const queryKey = queryKeys.submissions(userId);
   const query = useInfiniteQuery({
     queryKey,
@@ -45,18 +47,17 @@ export function useMySubmissions(refreshKey = 0): UseMySubmissionsResult {
     data,
     error: queryError,
     isPending,
+    isFetching,
     isFetchingNextPage,
     isFetchNextPageError,
     hasNextPage,
     fetchNextPage,
+    refetch,
   } = query;
 
   const refresh = useCallback(async () => {
-    await queryClient.resetQueries({
-      queryKey: queryKeys.submissions(userId),
-      exact: true,
-    });
-  }, [queryClient, userId]);
+    await refetch();
+  }, [refetch]);
 
   const loadMore = useCallback(async () => {
     if (hasNextPage) {
@@ -70,12 +71,18 @@ export function useMySubmissions(refreshKey = 0): UseMySubmissionsResult {
     }
   }, [refresh, refreshKey]);
 
-  const submissions = data?.pages.flatMap((page) => page.items) ?? [];
+  // The API is offset-based, so a submission inserted between page loads
+  // shifts the offsets and can appear in two pages. Keep the first occurrence.
+  const submissions = useMemo(() => {
+    const items = data?.pages.flatMap((page) => page.items) ?? [];
+    return Array.from(new Map(items.map((item) => [item.id, item])).values());
+  }, [data]);
   const error = query.isError && !data ? queryError : null;
 
   return {
     submissions,
     isLoading: isPending && Boolean(userId),
+    isFetching,
     isLoadingMore: isFetchingNextPage,
     hasMore: hasNextPage ?? false,
     error,
