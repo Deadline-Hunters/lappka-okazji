@@ -27,7 +27,9 @@ export const authTexts = {
   },
   validation: {
     firstName: "Podaj imię (maksymalnie 60 znaków).",
+    firstNameProfanity: "Imię zawiera niedozwolone słowa.",
     lastName: "Podaj nazwisko (maksymalnie 60 znaków).",
+    lastNameProfanity: "Nazwisko zawiera niedozwolone słowa.",
     age: "Podaj poprawny wiek.",
     terms: "Zaakceptuj Regulamin i Politykę prywatności, aby utworzyć konto.",
     email: "Podaj prawidłowy adres e-mail.",
@@ -53,6 +55,7 @@ export const authTexts = {
     rateLimit: "Zbyt wiele prób. Odczekaj chwilę i spróbuj ponownie.",
     network:
       "Brak połączenia z internetem. Sprawdź połączenie i spróbuj ponownie.",
+    profanity: "Wprowadzone dane zawierają niedozwolone słowa.",
     unknown:
       "Nie udało się wykonać operacji. Sprawdź połączenie i spróbuj ponownie.",
   },

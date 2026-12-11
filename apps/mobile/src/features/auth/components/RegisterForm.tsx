@@ -4,8 +4,9 @@ import { Button } from "@/components/Button";
 import { Card } from "@/components/Card";
 import { Checkbox } from "@/components/Checkbox";
 import { TextField } from "@/components/TextField";
-import { supabase } from "@/lib/supabase";
 import { Alert } from "@/lib/alert";
+import { hasProfanity } from "@/lib/profanity";
+import { supabase } from "@/lib/supabase";
 
 import { authStyles } from "../authStyles";
 import { authErrorMessage } from "../authErrors";
@@ -29,17 +30,34 @@ export function RegisterForm({
   const isSubmitting = useRef(false);
 
   async function handleRegister() {
-    if (!firstName.trim() || firstName.trim().length > 60) {
+    const trimmedFirstName = firstName.trim();
+    const trimmedLastName = lastName.trim();
+
+    if (!trimmedFirstName || trimmedFirstName.length > 60) {
       Alert.alert(
         authTexts.alertTitles.checkData,
         authTexts.validation.firstName,
       );
       return;
     }
-    if (!lastName.trim() || lastName.trim().length > 60) {
+    if (hasProfanity(trimmedFirstName)) {
+      Alert.alert(
+        authTexts.alertTitles.checkData,
+        authTexts.validation.firstNameProfanity,
+      );
+      return;
+    }
+    if (!trimmedLastName || trimmedLastName.length > 60) {
       Alert.alert(
         authTexts.alertTitles.checkData,
         authTexts.validation.lastName,
+      );
+      return;
+    }
+    if (hasProfanity(trimmedLastName)) {
+      Alert.alert(
+        authTexts.alertTitles.checkData,
+        authTexts.validation.lastNameProfanity,
       );
       return;
     }
@@ -79,8 +97,8 @@ export function RegisterForm({
         password,
         options: {
           data: {
-            first_name: firstName.trim(),
-            last_name: lastName.trim(),
+            first_name: trimmedFirstName,
+            last_name: trimmedLastName,
             age: Number(age.trim()),
             terms_accepted: termsAccepted,
             marketing_email_consent: marketingEmailConsent,
