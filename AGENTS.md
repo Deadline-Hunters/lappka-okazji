@@ -133,6 +133,7 @@ Helpers:
 
 - Email/password through Supabase. Local email signups require a six-digit confirmation code; view messages in the Mailpit UI at <http://127.0.0.1:54324>. The seeded users are already confirmed. After changing `supabase/config.toml`, restart Supabase with `npm run supabase:stop` and `npm run supabase:start`; a database reset is not needed.
 - Registration profiles (KAN-47): the `auth.users` trigger copies optional `first_name`, `last_name` and `username` metadata into a new profile; otherwise it generates a unique username. Existing profiles are not overwritten. Test with `node --test supabase/tests/registration-profile.test.mjs` and `docker exec -i supabase_db_lappkaOkazji psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/registration_profile.sql` against local Supabase.
+- Profile profanity filter (KAN-85): `src/lib/profanity.ts` is the shared Polish profanity filter used by deals, registration and profiles, and `public.profiles` (`first_name`, `last_name`, `username`) is independently validated by the `profiles_check_profanity` trigger in Postgres. Test with `node --test supabase/tests/profile-profanity.test.mjs` against local Supabase.
 - Dev login shortcut: the auth screen has a `[DEV] Zaloguj` button that signs in as the first seeded user (`kamil.seed@example.com` / `password`, seeded as `is_admin = true`). It needs a running local Supabase (`npm run supabase:reset` loads the seed).
 - Session storage: on Android and iOS, the Supabase session is encrypted with AES-GCM in AsyncStorage, with the key in SecureStore. Existing plaintext sessions are migrated on first access; do not remove the old value before the encrypted write succeeds. SecureStore is unavailable on web, so the existing browser storage is retained there. Token auto-refresh follows the native app's foreground state.
 - Logout (KAN-48): logout clears the Supabase session, in-memory screen state and local app data, including preferences. Native AsyncStorage is cleared in bulk; on web, only keys prefixed `lappka.` or `lappka:` are removed after Supabase clears its own session keys. New web app data must use one of those prefixes. Persistent session and pending-logout markers keep cleanup retryable after a restart; remove them only after cleanup succeeds. `SIGNED_OUT` also initiates cleanup when it did not originate from the logout button.
@@ -143,7 +144,7 @@ Helpers:
 
 - Route `/add-deal`. Guests can open the form, but publishing requires an account.
 - Three steps: photo (`expo-image-picker`, camera or library), title, category and optional price; location on the map with GPS, a draggable pin and nearby stores from the `locations_near` RPC; validity date, optional description and a summary.
-- A Polish profanity filter runs locally before submission.
+- A shared Polish profanity filter (`src/lib/profanity.ts`) runs locally before submission.
 - The database independently validates submitted and edited text with its own dictionary. Keep it aligned with the mobile dictionary and run `node --test supabase/tests/profanity-dictionary.test.mjs` after changing either.
 - Photos go to the `deal-images` bucket under `${userId}/…` (RLS restricts writes to the owner). The `submit_deal` RPC creates the deal; orphaned photos are cleaned up if the RPC fails.
 
