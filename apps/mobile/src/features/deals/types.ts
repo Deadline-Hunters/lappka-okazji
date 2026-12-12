@@ -22,6 +22,7 @@ export type Deal = {
   description?: string;
   storeName: string;
   address: string;
+  locationId?: string;
   category: DealCategory;
   location: LatLng;
   price?: number;
