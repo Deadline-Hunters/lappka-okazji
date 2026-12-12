@@ -626,7 +626,7 @@ create function public.deals_in_bounds (
     st_y(l.location::geometry),
     st_x(l.location::geometry),
     d.brand_id,
-    b.name,
+    br.name,
     c.id,
     c.label,
     c.emoji,
@@ -637,7 +637,7 @@ create function public.deals_in_bounds (
     l.id = d.location_id
     or (d.brand_id is not null and l.brand_id = d.brand_id)
   )
-  left join public.brands b on b.id = d.brand_id
+  left join public.brands br on br.id = d.brand_id
   join public.categories c on c.id = d.category_id
   where d.moderation_status::text in ('approved', 'in_moderation')
     and (d.valid_until is null or d.valid_until > now())
