@@ -1,6 +1,6 @@
 # KAN-67: Store-chain deals — implementation plan
 
-Status: planned, not implemented.
+Status: step 1 implemented, step 2 planned.
 
 Branch: `feat/KAN-67-store-chains`, rebased onto `develop`.
 

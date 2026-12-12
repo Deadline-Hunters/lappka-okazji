@@ -146,6 +146,7 @@ Helpers:
 - A Polish profanity filter runs locally before submission.
 - The database independently validates submitted and edited text with its own dictionary. Keep it aligned with the mobile dictionary and run `node --test supabase/tests/profanity-dictionary.test.mjs` after changing either.
 - Photos go to the `deal-images` bucket under `${userId}/…` (RLS restricts writes to the owner). The `submit_deal` RPC creates the deal; orphaned photos are cleaned up if the RPC fails.
+- **Store chains (KAN-67 step 1):** `locations.brand_id` links a store to a chain and `deals.brand_id` marks an offer as chain-wide; both are nullable (NULL = standalone store / normal single-store deal). A chain-wide offer is stored once: `deals.brand_id` is set and `deals.location_id` keeps the reporting store, which is why `location_id` is nullable but a `brand_id` always requires one. `locations_near` returns `brand_id`/`brand_name`, and Step 3 shows the „Dodaj ofertę do wszystkich sklepów w sieci” checkbox only for linked stores. The client sends only `p_apply_to_all_stores`; `submit_deal` derives the brand from the selected store and never accepts a client brand id. Until KAN-67 step 2 ships, a chain-wide deal still appears only at its reporting store.
 
 ## Gotchas
 
