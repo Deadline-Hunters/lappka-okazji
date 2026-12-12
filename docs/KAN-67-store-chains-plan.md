@@ -1,6 +1,6 @@
 # KAN-67: Store-chain deals — implementation plan
 
-Status: step 1 implemented, step 2 planned.
+Status: steps 1 and 2 implemented.
 
 Branch: `feat/KAN-67-store-chains`, rebased onto `develop`.
 
@@ -246,11 +246,11 @@ Update the relevant service tests if they assert the exact RPC arguments.
 
 # Step 2 — Return and display chain deals at every branch
 
-Step 2 makes a chain-wide deal visible at every store in the chain while keeping one deal row in the database.
+Step 2 is implemented. It makes a chain-wide deal visible at every store in the chain while keeping one deal row in the database.
 
 ## 2.1 RPC changes
 
-Update both display RPCs in a follow-up migration:
+Both display RPCs were updated in the existing `supabase/migrations/20261212120000_kan67_store_chains.sql`. The step 1 migration was extended in place instead of adding a follow-up migration.
 
 - `public.deals_near(...)`
 - `public.deals_in_bounds(...)`
@@ -301,13 +301,13 @@ The admin moderation query and profile submissions query already left/optionally
 
 `apps/mobile/src/features/deals/types.ts`
 
-Add to `Deal`:
+Add to `Deal` (`locationId` already existed from step 1):
 
 - `locationId?: string` — the displayed branch.
 - `brandId?: string`
 - `brandName?: string`
 
-Add a display-key helper, for example:
+Add the display-key helper in `types.ts`:
 
 ```ts
 export function dealDisplayKey(deal: {
@@ -440,14 +440,16 @@ Step 1:
 
 Step 2:
 
-- `supabase/migrations/<timestamp>_kan67_chain_deal_display.sql` (new)
+- `supabase/migrations/20261212120000_kan67_store_chains.sql` (extended in place)
 - `apps/mobile/src/lib/database.types.ts` (generated)
 - `apps/mobile/src/features/deals/types.ts`
 - `apps/mobile/src/features/deals/services/dealsService.ts`
 - `apps/mobile/src/features/deals/services/dealsCache.ts`
+- `apps/mobile/src/features/deals/services/dealSubmissionService.ts`
 - `apps/mobile/src/features/map/viewportBounds.ts`
 - `apps/mobile/src/features/map/mapDeals.ts`
 - `apps/mobile/src/features/map/MapScreen.tsx`
+- `apps/mobile/src/features/map/useDealFocus.ts`
 - `apps/mobile/src/features/map/DealPreviewCard.tsx`
 - `apps/mobile/src/features/deals/DealsScreen.tsx`
 - `apps/mobile/src/features/deals/DealDetailsScreen.tsx`
