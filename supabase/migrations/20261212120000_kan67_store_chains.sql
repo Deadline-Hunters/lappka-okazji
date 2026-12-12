@@ -1,0 +1,399 @@
+-- KAN-67 (Step 1): store-chain deals.
+--
+-- A chain-wide offer is stored once. `deals.brand_id` points at the chain and
+-- `deals.location_id` keeps the store where the deal was reported. Display
+-- code will later expand one chain deal to every branch; this migration only
+-- adds the storage model and the submission flag.
+
+-- 1. Chain association on stores and deals ----------------------------------
+
+alter table public.locations
+  add column brand_id uuid
+    references public.brands(id) on delete set null;
+
+comment on column public.locations.brand_id is
+  'Optional store-chain brand. NULL means a standalone location.';
+
+comment on table public.locations is
+  'Physical stores and points. A non-null brand_id links the location to a store chain.';
+
+create index locations_brand_id_idx on public.locations using btree (brand_id);
+
+alter table public.deals
+  add column brand_id uuid
+    references public.brands(id) on delete set null;
+
+comment on column public.deals.brand_id is
+  'Optional store-chain brand. Non-null means the deal applies to the whole chain; NULL means a normal single-store deal.';
+
+comment on table public.deals is
+  'User-reported deals. A chain-wide deal has brand_id set, keeps its reporting location_id, and is stored once instead of once per branch.';
+
+-- A deal may exist without a single store, but a chain-wide deal must always
+-- remember where it was reported.
+alter table public.deals
+  alter column location_id drop not null;
+
+comment on column public.deals.location_id is
+  'Optional reporting/source location. Chain-wide deals keep the store where the deal was reported; NULL means no single store is associated.';
+
+alter table public.deals
+  add constraint deals_brand_requires_location
+  check (brand_id is null or location_id is not null);
+
+create index deals_brand_id_idx on public.deals using btree (brand_id);
+
+-- 2. Moderation guard: changing chain scope is a material change ------------
+
+create or replace function public.protect_deal_moderation()
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path to 'public', 'storage'
+  as $function$
+declare
+  v_user uuid := auth.uid();
+begin
+  if v_user is null
+    or current_setting('lappka.bypass_moderation_guard', true) = 'true' then
+    return new;
+  end if;
+
+  if new.moderation_status is distinct from old.moderation_status then
+    raise exception 'moderation_status can only be changed by the service role'
+      using errcode = '42501';
+  end if;
+
+  if new.title is distinct from old.title and public.contains_profanity(new.title) then
+    raise exception 'content contains prohibited words' using errcode = '22023';
+  end if;
+
+  if new.description is distinct from old.description and public.contains_profanity(new.description) then
+    raise exception 'content contains prohibited words' using errcode = '22023';
+  end if;
+
+  if new.discount_label is distinct from old.discount_label and public.contains_profanity(new.discount_label) then
+    raise exception 'content contains prohibited words' using errcode = '22023';
+  end if;
+
+  if new.coupon_code is distinct from old.coupon_code and public.contains_profanity(new.coupon_code) then
+    raise exception 'content contains prohibited words' using errcode = '22023';
+  end if;
+
+  if new.image_url is distinct from old.image_url and new.image_url is not null then
+    if (storage.foldername(new.image_url))[1] is distinct from v_user::text
+      or not exists (
+        select 1
+        from storage.objects o
+        where o.bucket_id = 'deal-images'
+          and o.name = new.image_url
+          and o.archived_at is null
+      ) then
+      raise exception 'image_url must reference an uploaded object in deal-images owned by the caller'
+        using errcode = '22023';
+    end if;
+  end if;
+
+  if (
+    new.location_id,
+    new.brand_id,
+    new.category_id,
+    new.title,
+    new.description,
+    new.price,
+    new.old_price,
+    new.discount_label,
+    new.coupon_code,
+    new.valid_until,
+    new.image_url
+  ) is distinct from (
+    old.location_id,
+    old.brand_id,
+    old.category_id,
+    old.title,
+    old.description,
+    old.price,
+    old.old_price,
+    old.discount_label,
+    old.coupon_code,
+    old.valid_until,
+    old.image_url
+  ) then
+    new.moderation_status = 'needs_approval'::public.moderation_status;
+  end if;
+
+  return new;
+end;
+$function$;
+
+comment on function public.protect_deal_moderation() is
+  'Protects moderation state and resets a deal to needs_approval when material content, location or chain scope changes.';
+
+-- 3. locations_near(): expose the store chain to the add-deal form -----------
+
+drop function if exists public.locations_near(
+  double precision, double precision, integer, integer
+);
+
+create function public.locations_near (
+  p_latitude  double precision,
+  p_longitude double precision,
+  p_radius_m  integer default 5000,
+  p_limit     integer default 50
+)
+  returns table (
+    id         uuid,
+    name       text,
+    address    text,
+    latitude   double precision,
+    longitude  double precision,
+    distance_m double precision,
+    brand_id   uuid,
+    brand_name text
+  )
+  language sql
+  stable
+  security invoker
+  set search_path to 'public', 'extensions'
+  as $function$
+  with origin as (
+    select st_setsrid(st_makepoint(p_longitude, p_latitude), 4326)::geography as point
+    where p_latitude between -90 and 90
+      and p_longitude between -180 and 180
+  )
+  select
+    l.id,
+    l.name,
+    l.address,
+    st_y(l.location::geometry) as latitude,
+    st_x(l.location::geometry) as longitude,
+    st_distance(l.location, o.point) as distance_m,
+    l.brand_id,
+    b.name as brand_name
+  from origin o
+  join public.locations l on st_dwithin(
+    l.location,
+    o.point,
+    least(greatest(coalesce(p_radius_m, 5000), 1), 50000)
+  )
+  left join public.brands b on b.id = l.brand_id
+  order by st_distance(l.location, o.point), l.id
+  limit least(greatest(coalesce(p_limit, 50), 1), 200);
+$function$;
+
+comment on function public.locations_near(
+  double precision, double precision, integer, integer
+) is
+  'Returns nearby stores for the add-deal form. brand_id/brand_name are NULL for custom or unlinked stores.';
+
+revoke all on function public.locations_near(
+  double precision, double precision, integer, integer
+) from public;
+
+grant execute on function public.locations_near(
+  double precision, double precision, integer, integer
+) to anon, authenticated, postgres, service_role;
+
+-- 4. submit_deal(): optional server-derived chain scope ----------------------
+
+drop function if exists public.submit_deal(
+  text, text, timestamp with time zone, numeric, uuid, text, text,
+  double precision, double precision, text, numeric, text, text, text
+);
+
+create function public.submit_deal (
+  p_category_id        text,
+  p_title              text,
+  p_valid_until        timestamp with time zone default null,
+  p_price              numeric                  default null,
+  p_location_id        uuid                     default null,
+  p_location_name      text                     default null,
+  p_location_address   text                     default null,
+  p_location_latitude  double precision         default null,
+  p_location_longitude double precision         default null,
+  p_description        text                     default null,
+  p_old_price          numeric                  default null,
+  p_discount_label     text                     default null,
+  p_coupon_code        text                     default null,
+  p_image_url          text                     default null,
+  p_apply_to_all_stores boolean                 default false
+)
+  returns uuid
+  language plpgsql
+  security definer
+  set search_path to 'public', 'extensions', 'storage'
+  as $function$
+declare
+  v_user uuid := auth.uid();
+  v_location_id uuid := p_location_id;
+  v_location_name text := nullif(btrim(p_location_name), '');
+  v_location_address text := nullif(btrim(p_location_address), '');
+  v_title text := nullif(btrim(p_title), '');
+  v_description text := nullif(btrim(p_description), '');
+  v_discount_label text := nullif(btrim(p_discount_label), '');
+  v_coupon_code text := nullif(btrim(p_coupon_code), '');
+  v_image_path text := nullif(btrim(p_image_url), '');
+  v_brand_id uuid;
+  v_point geography;
+  v_deal_id uuid;
+begin
+  if v_user is null then
+    raise exception 'authentication required' using errcode = '28000';
+  end if;
+
+  if v_title is null or char_length(v_title) not between 3 and 120 then
+    raise exception 'title must be between 3 and 120 characters'
+      using errcode = '22023';
+  end if;
+
+  if p_valid_until is not null and p_valid_until <= now() then
+    raise exception 'valid_until must be in the future'
+      using errcode = '22023';
+  end if;
+
+  if public.contains_profanity(v_title)
+    or public.contains_profanity(v_description)
+    or public.contains_profanity(v_discount_label)
+    or public.contains_profanity(v_coupon_code) then
+    raise exception 'content contains prohibited words'
+      using errcode = '22023';
+  end if;
+
+  if v_image_path is not null then
+    if v_image_path !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[A-Za-z0-9_-]+\.(jpg|png|webp)$'
+      or (storage.foldername(v_image_path))[1] is distinct from v_user::text
+      or not exists (
+        select 1
+        from storage.objects o
+        where o.bucket_id = 'deal-images'
+          and o.name = v_image_path
+          and o.archived_at is null
+      ) then
+      raise exception 'image_url must reference an uploaded object in deal-images owned by the caller'
+        using errcode = '22023';
+    end if;
+  end if;
+
+  if (
+    select count(*)
+    from public.deals d
+    where d.created_by = v_user
+      and d.created_at > now() - interval '1 hour'
+  ) >= 10 then
+    raise exception 'too many submissions, try again later'
+      using errcode = '54000';
+  end if;
+
+  if coalesce(p_apply_to_all_stores, false) and v_location_id is null then
+    raise exception 'p_apply_to_all_stores requires p_location_id'
+      using errcode = '22023';
+  end if;
+
+  if v_location_id is not null then
+    perform 1 from public.locations l where l.id = v_location_id;
+    if not found then
+      raise exception 'unknown location' using errcode = '23503';
+    end if;
+
+    if coalesce(p_apply_to_all_stores, false) then
+      select l.brand_id
+      into v_brand_id
+      from public.locations l
+      where l.id = v_location_id;
+
+      if v_brand_id is null then
+        raise exception 'selected location is not part of a store chain'
+          using errcode = '22023';
+      end if;
+    end if;
+  else
+    if v_location_name is null
+      or char_length(v_location_name) not between 2 and 120
+      or p_location_latitude is null
+      or p_location_longitude is null then
+      raise exception 'provide p_location_id, or a valid location name (2-120 chars) with coordinates'
+        using errcode = '22023';
+    end if;
+
+    if public.contains_profanity(v_location_name)
+      or public.contains_profanity(v_location_address) then
+      raise exception 'content contains prohibited words'
+        using errcode = '22023';
+    end if;
+
+    if p_location_latitude not between -90 and 90
+      or p_location_longitude not between -180 and 180 then
+      raise exception 'coordinates out of range' using errcode = '22023';
+    end if;
+
+    v_point := st_setsrid(
+      st_makepoint(p_location_longitude, p_location_latitude),
+      4326
+    )::geography;
+
+    select l.id
+    into v_location_id
+    from public.locations l
+    where lower(l.name) = lower(v_location_name)
+      and st_dwithin(l.location, v_point, 50)
+    order by st_distance(l.location, v_point)
+    limit 1;
+
+    if v_location_id is null then
+      insert into public.locations (name, address, location)
+      values (v_location_name, v_location_address, v_point)
+      returning id into v_location_id;
+    end if;
+  end if;
+
+  insert into public.deals (
+    created_by,
+    location_id,
+    brand_id,
+    category_id,
+    title,
+    description,
+    price,
+    old_price,
+    discount_label,
+    coupon_code,
+    valid_until,
+    image_url,
+    moderation_status
+  )
+  values (
+    v_user,
+    v_location_id,
+    v_brand_id,
+    p_category_id,
+    v_title,
+    v_description,
+    p_price,
+    p_old_price,
+    v_discount_label,
+    v_coupon_code,
+    p_valid_until,
+    v_image_path,
+    'approved'
+  )
+  returning id into v_deal_id;
+
+  return v_deal_id;
+end;
+$function$;
+
+comment on function public.submit_deal(
+  text, text, timestamp with time zone, numeric, uuid, text, text,
+  double precision, double precision, text, numeric, text, text, text, boolean
+) is
+  'Creates one deal. With p_apply_to_all_stores = true the brand is derived from the selected store, so the single row applies to the whole chain; callers never send a brand id.';
+
+revoke all on function public.submit_deal(
+  text, text, timestamp with time zone, numeric, uuid, text, text,
+  double precision, double precision, text, numeric, text, text, text, boolean
+) from public, anon;
+
+grant execute on function public.submit_deal(
+  text, text, timestamp with time zone, numeric, uuid, text, text,
+  double precision, double precision, text, numeric, text, text, text, boolean
+) to authenticated, postgres, service_role;
