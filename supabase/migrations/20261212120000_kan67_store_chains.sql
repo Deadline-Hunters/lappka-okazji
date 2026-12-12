@@ -1,9 +1,9 @@
--- KAN-67 (Step 1): store-chain deals.
+-- KAN-67: store-chain deals.
 --
 -- A chain-wide offer is stored once. `deals.brand_id` points at the chain and
--- `deals.location_id` keeps the store where the deal was reported. Display
--- code will later expand one chain deal to every branch; this migration only
--- adds the storage model and the submission flag.
+-- `deals.location_id` keeps the store where the deal was reported. The display
+-- RPCs at the end expand that one row to every matching branch, so clients
+-- receive one row per branch without duplicating the deal in the database.
 
 -- 1. Chain association on stores and deals ----------------------------------
 
@@ -397,3 +397,266 @@ grant execute on function public.submit_deal(
   text, text, timestamp with time zone, numeric, uuid, text, text,
   double precision, double precision, text, numeric, text, text, text, boolean
 ) to authenticated, postgres, service_role;
+
+-- 5. deals_near(): return a chain deal at every branch in range --------------
+--
+-- The radius is still applied to the branch that will be displayed, so a chain
+-- deal can appear near the user even when its reporting store is farther away.
+-- The OR join expands one stored deal row into one row per matching branch.
+-- Keep the radius predicate on `locations` (the first join): moving it into the
+-- OR would stop the GiST index on locations.location from being used.
+--
+-- brand_id/brand_name describe the deal's chain scope (`deals.brand_id`), not
+-- the store's brand. A normal deal at a chain store therefore stays unlabelled.
+
+drop function if exists public.deals_near(
+  double precision, double precision, integer, boolean, integer
+);
+
+create function public.deals_near (
+  p_latitude        double precision,
+  p_longitude       double precision,
+  p_radius_m        integer          default 1500,
+  p_include_expired boolean          default false,
+  p_limit           integer          default 200
+)
+  returns table (
+    id             uuid,
+    is_mine        boolean,
+    title          text,
+    description    text,
+    price          numeric,
+    old_price      numeric,
+    discount_label text,
+    coupon_code    text,
+    image_url      text,
+    valid_until    timestamp with time zone,
+    confirmations  integer,
+    denials        integer,
+    created_at     timestamp with time zone,
+    location_id    uuid,
+    location_name  text,
+    address        text,
+    latitude       double precision,
+    longitude      double precision,
+    brand_id       uuid,
+    brand_name     text,
+    category_id    text,
+    category_label text,
+    emoji          text,
+    distance_m     double precision
+  )
+  language sql
+  stable
+  security invoker
+  set search_path to 'public', 'extensions'
+  as $function$
+  with origin as (
+    select st_setsrid(st_makepoint(p_longitude, p_latitude), 4326)::geography as point
+    where p_latitude between -90 and 90
+      and p_longitude between -180 and 180
+  )
+  select
+    d.id,
+    coalesce(d.created_by = (select auth.uid()), false),
+    d.title,
+    d.description,
+    d.price,
+    d.old_price,
+    d.discount_label,
+    d.coupon_code,
+    d.image_url,
+    d.valid_until,
+    d.confirmations,
+    d.denials,
+    d.created_at,
+    l.id,
+    l.name,
+    l.address,
+    st_y(l.location::geometry),
+    st_x(l.location::geometry),
+    d.brand_id,
+    b.name,
+    c.id,
+    c.label,
+    c.emoji,
+    st_distance(l.location, o.point)
+  from origin o
+  join public.locations l on st_dwithin(
+    l.location,
+    o.point,
+    least(greatest(coalesce(p_radius_m, 1500), 1), 20000)
+  )
+  join public.deals d on (
+    l.id = d.location_id
+    or (d.brand_id is not null and l.brand_id = d.brand_id)
+  )
+  left join public.brands b on b.id = d.brand_id
+  join public.categories c on c.id = d.category_id
+  where d.moderation_status::text in ('approved', 'in_moderation')
+    and (
+      coalesce(p_include_expired, false)
+      or d.valid_until is null
+      or d.valid_until > now()
+    )
+  order by st_distance(l.location, o.point), d.id, l.id
+  limit least(greatest(coalesce(p_limit, 200), 1), 500);
+$function$;
+
+comment on function public.deals_near(
+  double precision, double precision, integer, boolean, integer
+) is
+  'Visible deals near a point. A chain-wide deal yields one row per branch in range; location_id/location_name/address/latitude/longitude identify the displayed branch. brand_id/brand_name are the deal chain scope, NULL for normal deals.';
+
+revoke all on function public.deals_near(
+  double precision, double precision, integer, boolean, integer
+) from public;
+
+grant execute on function public.deals_near(
+  double precision, double precision, integer, boolean, integer
+) to anon, authenticated, postgres, service_role;
+
+-- 6. deals_in_bounds(): return a chain deal at every branch in the viewport ---
+--
+-- Same expansion as deals_near. The in-bounds `locs` CTE stays the source of
+-- candidate branches, so only branches currently on screen are returned. The
+-- row limit counts branch rows, not distinct deals: one chain deal can consume
+-- several of the 300 pins.
+
+drop function if exists public.deals_in_bounds(
+  double precision, double precision, double precision, double precision,
+  integer, double precision, double precision
+);
+
+create function public.deals_in_bounds (
+  p_min_lat         double precision,
+  p_min_lng         double precision,
+  p_max_lat         double precision,
+  p_max_lng         double precision,
+  p_limit           integer          default 300,
+  p_center_lat      double precision default null,
+  p_center_lng      double precision default null
+)
+  returns table (
+    id             uuid,
+    is_mine        boolean,
+    title          text,
+    description    text,
+    price          numeric,
+    old_price      numeric,
+    discount_label text,
+    coupon_code    text,
+    image_url      text,
+    valid_until    timestamp with time zone,
+    confirmations  integer,
+    denials        integer,
+    created_at     timestamp with time zone,
+    location_id    uuid,
+    location_name  text,
+    address        text,
+    latitude       double precision,
+    longitude      double precision,
+    brand_id       uuid,
+    brand_name     text,
+    category_id    text,
+    category_label text,
+    emoji          text,
+    distance_m     double precision
+  )
+  language sql
+  stable
+  security invoker
+  set search_path to 'public', 'extensions'
+  as $function$
+  with box as (
+    select
+      -- Wide boxes get no geography area (see the header comment).
+      case when (p_max_lng - p_min_lng) < 30 then
+        st_makeenvelope(
+          greatest(p_min_lng, -180), greatest(p_min_lat, -90),
+          least(p_max_lng, 180),     least(p_max_lat, 90),
+          4326
+        )::geography
+      end as area,
+      st_setsrid(
+        st_makepoint(
+          coalesce(p_center_lng, (greatest(p_min_lng, -180) + least(p_max_lng, 180)) / 2),
+          coalesce(p_center_lat, (greatest(p_min_lat, -90) + least(p_max_lat, 90)) / 2)
+        ),
+        4326
+      )::geography as center,
+      (p_max_lng - p_min_lng) >= 30 as wide
+    where p_min_lat is not null and p_min_lng is not null
+      and p_max_lat is not null and p_max_lng is not null
+      and p_min_lat < p_max_lat
+      and p_min_lng < p_max_lng
+      and p_max_lat > -90 and p_min_lat < 90
+      and p_max_lng > -180 and p_min_lng < 180
+  )
+  , locs as (
+    select l.*
+    from box b
+    join public.locations l on l.location && b.area
+    where not b.wide
+    union all
+    select l.*
+    from box b
+    join public.locations l
+      on st_y(l.location::geometry) between greatest(p_min_lat, -90) and least(p_max_lat, 90)
+     and st_x(l.location::geometry) between greatest(p_min_lng, -180) and least(p_max_lng, 180)
+    where b.wide
+  )
+  select
+    d.id,
+    coalesce(d.created_by = (select auth.uid()), false),
+    d.title,
+    d.description,
+    d.price,
+    d.old_price,
+    d.discount_label,
+    d.coupon_code,
+    d.image_url,
+    d.valid_until,
+    d.confirmations,
+    d.denials,
+    d.created_at,
+    l.id,
+    l.name,
+    l.address,
+    st_y(l.location::geometry),
+    st_x(l.location::geometry),
+    d.brand_id,
+    b.name,
+    c.id,
+    c.label,
+    c.emoji,
+    st_distance(l.location, b.center)
+  from box b
+  join locs l on true
+  join public.deals d on (
+    l.id = d.location_id
+    or (d.brand_id is not null and l.brand_id = d.brand_id)
+  )
+  left join public.brands b on b.id = d.brand_id
+  join public.categories c on c.id = d.category_id
+  where d.moderation_status::text in ('approved', 'in_moderation')
+    and (d.valid_until is null or d.valid_until > now())
+  order by st_distance(l.location, b.center), d.id, l.id
+  limit least(greatest(coalesce(p_limit, 300), 1), 501);
+$function$;
+
+comment on function public.deals_in_bounds(
+  double precision, double precision, double precision, double precision,
+  integer, double precision, double precision
+) is
+  'Visible deals inside a map viewport. A chain-wide deal yields one row per branch in the box; location_id/location_name/address/latitude/longitude identify the displayed branch. brand_id/brand_name are the deal chain scope, NULL for normal deals. The limit counts branch rows.';
+
+revoke all on function public.deals_in_bounds(
+  double precision, double precision, double precision, double precision,
+  integer, double precision, double precision
+) from public;
+
+grant execute on function public.deals_in_bounds(
+  double precision, double precision, double precision, double precision,
+  integer, double precision, double precision
+) to anon, authenticated, postgres, service_role;

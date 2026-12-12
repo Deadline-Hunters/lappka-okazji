@@ -24,6 +24,19 @@ INSERT INTO public.deals (id, location_id, category_id, title, price, valid_unti
   -- outside the box
   ('d6100000-0000-4000-8000-000000000009', 'd6000000-0000-4000-8000-000000000009', 'kawa', 'KAN-60 outside', 5, null, 'approved');
 
+-- KAN-68: a chain-wide deal must expand to every branch in the requested area.
+-- Kept far from the KAN-60 fixtures so the existing counts stay unchanged.
+INSERT INTO public.brands (id, name, logo_url) VALUES
+  ('d6300000-0000-4000-8000-000000000001', 'KAN-68 chain', '');
+
+INSERT INTO public.locations (id, name, location, brand_id) VALUES
+  ('d6000000-0000-4000-8000-000000000010', 'KAN-68 branch A', st_setsrid(st_makepoint(-30.0000, 50.0000), 4326)::geography, 'd6300000-0000-4000-8000-000000000001'),
+  ('d6000000-0000-4000-8000-000000000011', 'KAN-68 branch B', st_setsrid(st_makepoint(-30.0010, 50.0010), 4326)::geography, 'd6300000-0000-4000-8000-000000000001');
+
+INSERT INTO public.deals (id, location_id, brand_id, category_id, title, price, valid_until, moderation_status) VALUES
+  ('d6100000-0000-4000-8000-000000000010', 'd6000000-0000-4000-8000-000000000010', 'd6300000-0000-4000-8000-000000000001', 'kawa', 'KAN-68 chain deal', 5, null, 'approved'),
+  ('d6100000-0000-4000-8000-000000000011', 'd6000000-0000-4000-8000-000000000011', null, 'kawa', 'KAN-68 normal deal', 5, null, 'approved');
+
 -- Performance data: 5000 stores with one deal each around Kraków.
 INSERT INTO public.locations (id, name, location)
 SELECT
@@ -115,6 +128,53 @@ BEGIN
   SELECT count(*) INTO total FROM public.deals_in_bounds(49, 40, 51, 179.9, 300);
   IF total <> 0 THEN
     RAISE EXCEPTION 'Wide box must not return deals west of it, got %', total;
+  END IF;
+
+  -- KAN-68: one stored chain deal yields one row per branch inside the box.
+  SELECT array_agg(location_id ORDER BY location_id) INTO ids
+  FROM public.deals_in_bounds(49.999, -30.001, 50.003, -29.999, 300, 50.0, -30.0)
+  WHERE id = 'd6100000-0000-4000-8000-000000000010';
+  IF ids IS DISTINCT FROM ARRAY[
+    'd6000000-0000-4000-8000-000000000010',
+    'd6000000-0000-4000-8000-000000000011'
+  ]::uuid[] THEN
+    RAISE EXCEPTION 'Chain deal should expand to both branches, got %', ids;
+  END IF;
+
+  SELECT count(*) INTO total
+  FROM public.deals_in_bounds(49.999, -30.001, 50.003, -29.999, 300, 50.0, -30.0)
+  WHERE id = 'd6100000-0000-4000-8000-000000000010'
+    AND brand_id = 'd6300000-0000-4000-8000-000000000001'
+    AND brand_name = 'KAN-68 chain';
+  IF total <> 2 THEN
+    RAISE EXCEPTION 'Both chain rows should carry the chain scope, got %', total;
+  END IF;
+
+  -- A normal deal at a branch of the same chain is not expanded or labelled.
+  SELECT count(*) INTO total
+  FROM public.deals_in_bounds(49.999, -30.001, 50.003, -29.999, 300, 50.0, -30.0)
+  WHERE id = 'd6100000-0000-4000-8000-000000000011';
+  IF total <> 1 THEN
+    RAISE EXCEPTION 'Normal deal should appear once, got %', total;
+  END IF;
+
+  SELECT count(*) INTO total
+  FROM public.deals_in_bounds(49.999, -30.001, 50.003, -29.999, 300, 50.0, -30.0)
+  WHERE id = 'd6100000-0000-4000-8000-000000000011'
+    AND brand_id IS NULL AND brand_name IS NULL;
+  IF total <> 1 THEN
+    RAISE EXCEPTION 'Normal deal must not be labelled as chain-wide, got %', total;
+  END IF;
+
+  -- deals_near applies the radius to each displayed branch and expands the same way.
+  SELECT array_agg(location_id ORDER BY location_id) INTO ids
+  FROM public.deals_near(50.0, -30.0, 2000, false, 300)
+  WHERE id = 'd6100000-0000-4000-8000-000000000010';
+  IF ids IS DISTINCT FROM ARRAY[
+    'd6000000-0000-4000-8000-000000000010',
+    'd6000000-0000-4000-8000-000000000011'
+  ]::uuid[] THEN
+    RAISE EXCEPTION 'deals_near should expand to both branches, got %', ids;
   END IF;
 
   -- The bounding box predicate uses the GiST index on locations.location.

@@ -563,6 +563,8 @@ export type Database = {
         };
         Returns: {
           address: string;
+          brand_id: string;
+          brand_name: string;
           category_id: string;
           category_label: string;
           confirmations: number;
@@ -596,6 +598,8 @@ export type Database = {
         };
         Returns: {
           address: string;
+          brand_id: string;
+          brand_name: string;
           category_id: string;
           category_label: string;
           confirmations: number;
