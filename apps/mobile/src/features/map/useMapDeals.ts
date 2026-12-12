@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 
 import { quickCategoryOptions } from "@/features/deals/categories";
 import { useLiveDealsSnapshot } from "@/features/deals/services/dealsService";
+import { dealDisplayKey } from "@/features/deals/types";
 import { useCategoryFilter } from "@/features/deals/useCategoryFilter";
 
 import { dealToMarker, matchesMapFilter } from "./mapDeals";
@@ -19,7 +20,13 @@ export function useMapDeals() {
   const viewport = useViewportDeals();
   const liveDeals = useLiveDealsSnapshot();
   const deals = useMemo(
-    () => mergeDealsInArea(viewport.deals, viewport.area, liveDeals),
+    () =>
+      mergeDealsInArea(
+        viewport.deals,
+        viewport.area,
+        liveDeals,
+        dealDisplayKey,
+      ),
     [viewport.deals, viewport.area, liveDeals],
   );
 

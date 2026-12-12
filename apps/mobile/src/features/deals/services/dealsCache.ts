@@ -2,6 +2,15 @@ import type { LatLng } from "@/lib/geo";
 
 import type { Deal } from "../types";
 
+/**
+ * The same deal can appear at several chain branches. Local copy of
+ * `dealDisplayKey` because this file is imported directly by `node --test`
+ * and must not add runtime imports.
+ */
+function dealDisplayKey(deal: { id: string; locationId?: string }): string {
+  return `${deal.id}:${deal.locationId ?? "own"}`;
+}
+
 export type LiveDealsState = {
   deals: Deal[];
   isLoading: boolean;
@@ -48,18 +57,27 @@ export function createDealsCache() {
   }
 
   function mergeDealsWithSession(baseDeals: readonly Deal[]): Deal[] {
-    const byId = new Map<string, Deal>();
+    const byKey = new Map<string, Deal>();
+    const baseIds = new Set(baseDeals.map((deal) => deal.id));
 
-    for (const [id, submitted] of sessionSubmittedDeals) {
-      byId.set(id, submitted);
+    for (const [key, submitted] of sessionSubmittedDeals) {
+      // A custom location has no client-side id, so the first DB result with
+      // this deal id is the authoritative row. Without this, the optimistic
+      // `…:own` copy would duplicate the fetched copy with the new location id.
+      if (!submitted.locationId && baseIds.has(submitted.id)) {
+        sessionSubmittedDeals.delete(key);
+        continue;
+      }
+      byKey.set(key, submitted);
     }
 
     for (const deal of baseDeals) {
-      sessionSubmittedDeals.delete(deal.id);
-      byId.set(deal.id, deal);
+      const key = dealDisplayKey(deal);
+      sessionSubmittedDeals.delete(key);
+      byKey.set(key, deal);
     }
 
-    return Array.from(byId.values());
+    return Array.from(byKey.values());
   }
 
   return {
@@ -103,9 +121,15 @@ export function createDealsCache() {
       inFlightController = null;
       inFlightFetch = null;
       inFlightTarget = null;
-      sessionSubmittedDeals.set(deal.id, deal);
+      const key = dealDisplayKey(deal);
+      sessionSubmittedDeals.set(key, deal);
       liveState = {
-        deals: [deal, ...liveState.deals.filter((d) => d.id !== deal.id)],
+        deals: [
+          deal,
+          ...liveState.deals.filter(
+            (existing) => dealDisplayKey(existing) !== key,
+          ),
+        ],
         isLoading: false,
         error: null,
       };

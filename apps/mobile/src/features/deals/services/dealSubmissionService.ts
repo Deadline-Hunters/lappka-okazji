@@ -29,6 +29,8 @@ type PreparedDealSubmission = {
   storeName: string;
   storeAddress: string;
   locationId?: string;
+  chainBrandId?: string;
+  chainBrandName?: string;
   dealCoordinates: LatLng;
   price?: number;
   discountLabel?: string;
@@ -99,6 +101,12 @@ export async function submitDeal(
       const storeName = formData.storeName.trim();
       const storeAddress = formData.storeAddress.trim();
       const locationId = formData.selectedStoreId ?? undefined;
+      const chainBrandId = formData.applyToAllChainStores
+        ? (formData.selectedStoreBrandId ?? undefined)
+        : undefined;
+      const chainBrandName = formData.applyToAllChainStores
+        ? (formData.selectedStoreBrandName ?? undefined)
+        : undefined;
       const dealCoordinates = formData.location ?? DEFAULT_CENTER;
 
       return {
@@ -108,6 +116,8 @@ export async function submitDeal(
         storeName,
         storeAddress,
         locationId,
+        chainBrandId,
+        chainBrandName,
         dealCoordinates,
         price,
         discountLabel,
@@ -144,6 +154,8 @@ export async function submitDeal(
         storeName: prepared.storeName,
         address: prepared.storeAddress,
         locationId: prepared.locationId,
+        brandId: prepared.chainBrandId,
+        brandName: prepared.chainBrandName,
         category: prepared.category,
         location: prepared.dealCoordinates,
         price: prepared.price,
