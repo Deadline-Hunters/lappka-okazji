@@ -6,6 +6,7 @@ import {
 import { matchesDealSearch } from "@/features/deals/search";
 import {
   CATEGORIES,
+  dealDisplayKey,
   discountPercent,
   isFresh,
   type Deal,
@@ -31,16 +32,25 @@ export function matchesMapFilter(deal: Deal, filter: MapDealFilter) {
 /**
  * The deal to focus when the map is opened with `?dealId=…`: a loaded deal
  * first, otherwise one from the shared live store (outside the loaded area).
+ * A chain deal can have several branch instances; prefer the requested branch
+ * and fall back to any loaded instance of the same deal.
  */
 export function findFocusTarget(
   dealId: string,
   deals: readonly Deal[],
   liveDeals: readonly Deal[],
+  locationId?: string,
 ): Deal | null {
+  const matchesBranch = (deal: Deal) =>
+    deal.id === dealId && (!locationId || deal.locationId === locationId);
+  const matchesDeal = (deal: Deal) => deal.id === dealId;
+
   return (
-    deals.find((deal) => deal.id === dealId) ??
-    liveDeals.find((deal) => deal.id === dealId) ??
-    null
+    deals.find(matchesBranch) ??
+    liveDeals.find(matchesBranch) ??
+    (locationId
+      ? (deals.find(matchesDeal) ?? liveDeals.find(matchesDeal) ?? null)
+      : null)
   );
 }
 
@@ -57,7 +67,7 @@ export function dealToMarker(deal: Deal): MapMarker {
   const category = CATEGORIES[deal.category];
   const discount = discountPercent(deal);
   return {
-    id: deal.id,
+    id: dealDisplayKey(deal),
     latitude: deal.location.latitude,
     longitude: deal.location.longitude,
     emoji: category.emoji,
