@@ -238,6 +238,7 @@ export type Database = {
       };
       deals: {
         Row: {
+          brand_id: string | null;
           category_id: string;
           confirmations: number;
           coupon_code: string | null;
@@ -248,7 +249,7 @@ export type Database = {
           discount_label: string | null;
           id: string;
           image_url: string | null;
-          location_id: string;
+          location_id: string | null;
           moderated_at: string | null;
           moderated_by: string | null;
           moderation_status: Database["public"]["Enums"]["moderation_status"];
@@ -261,6 +262,7 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
+          brand_id?: string | null;
           category_id: string;
           confirmations?: number;
           coupon_code?: string | null;
@@ -271,7 +273,7 @@ export type Database = {
           discount_label?: string | null;
           id?: string;
           image_url?: string | null;
-          location_id: string;
+          location_id?: string | null;
           moderated_at?: string | null;
           moderated_by?: string | null;
           moderation_status?: Database["public"]["Enums"]["moderation_status"];
@@ -283,6 +285,7 @@ export type Database = {
           valid_until?: string | null;
         };
         Update: {
+          brand_id?: string | null;
           category_id?: string;
           confirmations?: number;
           coupon_code?: string | null;
@@ -293,7 +296,7 @@ export type Database = {
           discount_label?: string | null;
           id?: string;
           image_url?: string | null;
-          location_id?: string;
+          location_id?: string | null;
           moderated_at?: string | null;
           moderated_by?: string | null;
           moderation_status?: Database["public"]["Enums"]["moderation_status"];
@@ -305,6 +308,13 @@ export type Database = {
           valid_until?: string | null;
         };
         Relationships: [
+          {
+            foreignKeyName: "deals_brand_id_fkey";
+            columns: ["brand_id"];
+            isOneToOne: false;
+            referencedRelation: "brands";
+            referencedColumns: ["id"];
+          },
           {
             foreignKeyName: "deals_category_id_fkey";
             columns: ["category_id"];
@@ -338,6 +348,7 @@ export type Database = {
       locations: {
         Row: {
           address: string | null;
+          brand_id: string | null;
           created_at: string;
           id: string;
           location: unknown;
@@ -348,6 +359,7 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           address?: string | null;
+          brand_id?: string | null;
           created_at?: string;
           id?: string;
           location: unknown;
@@ -357,6 +369,7 @@ export type Database = {
         };
         Update: {
           address?: string | null;
+          brand_id?: string | null;
           created_at?: string;
           id?: string;
           location?: unknown;
@@ -364,7 +377,15 @@ export type Database = {
           osm_id?: string | null;
           updated_at?: string;
         };
-        Relationships: [];
+        Relationships: [
+          {
+            foreignKeyName: "locations_brand_id_fkey";
+            columns: ["brand_id"];
+            isOneToOne: false;
+            referencedRelation: "brands";
+            referencedColumns: ["id"];
+          },
+        ];
       };
       personal_data_reveal_attempts: {
         Row: {
@@ -542,6 +563,8 @@ export type Database = {
         };
         Returns: {
           address: string;
+          brand_id: string;
+          brand_name: string;
           category_id: string;
           category_label: string;
           confirmations: number;
@@ -575,6 +598,8 @@ export type Database = {
         };
         Returns: {
           address: string;
+          brand_id: string;
+          brand_name: string;
           category_id: string;
           category_label: string;
           confirmations: number;
@@ -623,6 +648,8 @@ export type Database = {
         };
         Returns: {
           address: string;
+          brand_id: string;
+          brand_name: string;
           distance_m: number;
           id: string;
           latitude: number;
@@ -645,6 +672,7 @@ export type Database = {
       };
       submit_deal: {
         Args: {
+          p_apply_to_all_stores?: boolean;
           p_category_id: string;
           p_coupon_code?: string;
           p_description?: string;

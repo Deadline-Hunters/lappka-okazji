@@ -12,6 +12,7 @@ import {
 
 type FocusParams = {
   dealId?: string | string[];
+  locationId?: string | string[];
   focusNonce?: string | string[];
 };
 
@@ -46,6 +47,7 @@ export function useDealFocus({
 }: DealFocusOptions) {
   const params = useLocalSearchParams<FocusParams>();
   const dealId = firstParam(params.dealId);
+  const locationId = firstParam(params.locationId);
   const nonce = firstParam(params.focusNonce);
   const lastHandledKey = useRef<string | null>(null);
   const { query, category, favorites } = filter;
@@ -53,11 +55,11 @@ export function useDealFocus({
   useEffect(() => {
     if (!dealId) return;
 
-    const focusKey = `${dealId}:${nonce ?? ""}`;
+    const focusKey = `${dealId}:${locationId ?? ""}:${nonce ?? ""}`;
     if (lastHandledKey.current === focusKey) return;
 
     // Wait until one of the lists has the deal.
-    const target = findFocusTarget(dealId, deals, liveDeals);
+    const target = findFocusTarget(dealId, deals, liveDeals, locationId);
     if (!target) return;
 
     lastHandledKey.current = focusKey;
@@ -67,6 +69,7 @@ export function useDealFocus({
     onFocus(target);
   }, [
     dealId,
+    locationId,
     nonce,
     deals,
     liveDeals,

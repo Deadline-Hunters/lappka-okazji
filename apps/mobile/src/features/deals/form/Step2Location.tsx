@@ -96,6 +96,9 @@ export function Step2Location({ data, errors, onChange }: Props) {
       selectedStoreId: null,
       storeName: wasStoreSelected ? "" : data.storeName,
       storeAddress: wasStoreSelected ? "" : data.storeAddress,
+      selectedStoreBrandId: null,
+      selectedStoreBrandName: null,
+      applyToAllChainStores: false,
     });
     moveCameraTo(newPoint);
     void loadStores(newPoint);
@@ -112,6 +115,9 @@ export function Step2Location({ data, errors, onChange }: Props) {
       selectedStoreId: store.id,
       storeName: store.name,
       storeAddress: store.address ?? "",
+      selectedStoreBrandId: store.brandId ?? null,
+      selectedStoreBrandName: store.brandName ?? null,
+      applyToAllChainStores: false,
     });
     moveCameraTo(coords);
   };
@@ -126,6 +132,9 @@ export function Step2Location({ data, errors, onChange }: Props) {
       selectedStoreId: null,
       storeName: wasStoreSelected ? "" : data.storeName,
       storeAddress: wasStoreSelected ? "" : data.storeAddress,
+      selectedStoreBrandId: null,
+      selectedStoreBrandName: null,
+      applyToAllChainStores: false,
     });
     moveCameraTo(pos);
     void loadStores(pos);

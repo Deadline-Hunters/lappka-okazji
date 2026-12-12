@@ -73,6 +73,11 @@ export function DealPreviewCard({
               {deal.storeName} ·{" "}
               <Text style={styles.muted}>{deal.address}</Text>
             </Text>
+            {deal.brandName ? (
+              <Text style={styles.chain} numberOfLines={1}>
+                Sieć {deal.brandName} · cała sieć
+              </Text>
+            ) : null}
             <Text style={styles.muted}>
               {distance ? `${distance} od Ciebie · ` : ""}
               {formatValidUntil(deal.validUntil)}
@@ -170,6 +175,11 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: "700",
     color: colors.text,
+  },
+  chain: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: colors.primaryDark,
   },
   muted: {
     fontSize: 13,

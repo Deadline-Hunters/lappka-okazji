@@ -28,7 +28,12 @@ import {
   DEALS_FETCH_RADIUS_METERS,
   useLiveDeals,
 } from "./services/dealsService";
-import { DEAL_SORT_OPTIONS, type Deal, type DealSortOption } from "./types";
+import {
+  DEAL_SORT_OPTIONS,
+  dealDisplayKey,
+  type Deal,
+  type DealSortOption,
+} from "./types";
 
 const BACKGROUND_REFRESH_DELAY_MS = 5 * 60 * 1000;
 
@@ -152,7 +157,10 @@ export function DealsScreen() {
   };
 
   const handleActionPress = (deal: Deal) => {
-    router.push({ pathname: "/deals/[id]", params: { id: deal.id } });
+    router.push({
+      pathname: "/deals/[id]",
+      params: { id: deal.id, locationId: deal.locationId },
+    });
   };
 
   const trimmedQuery = searchQuery.trim();
@@ -180,7 +188,7 @@ export function DealsScreen() {
 
       <FlatList
         data={filteredAndSortedDeals}
-        keyExtractor={(item) => item.id}
+        keyExtractor={(item) => dealDisplayKey(item)}
         renderItem={({ item }) => (
           <View style={styles.cardWrapper}>
             <DealCard

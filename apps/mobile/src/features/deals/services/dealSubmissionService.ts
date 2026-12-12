@@ -28,6 +28,9 @@ type PreparedDealSubmission = {
   description?: string;
   storeName: string;
   storeAddress: string;
+  locationId?: string;
+  chainBrandId?: string;
+  chainBrandName?: string;
   dealCoordinates: LatLng;
   price?: number;
   discountLabel?: string;
@@ -46,6 +49,12 @@ function mapSubmissionErrorMessage(code?: string, rawMessage?: string): string {
   }
   if (msg.includes("image_url must reference")) {
     return "Nieprawidłowe zdjęcie okazji. Dodaj zdjęcie ponownie.";
+  }
+  if (
+    msg.includes("p_apply_to_all_stores requires") ||
+    msg.includes("not part of a store chain")
+  ) {
+    return "Nie można dodać oferty do całej sieci dla wybranego sklepu. Wybierz sklep należący do sieci.";
   }
   if (code === "54000" || msg.includes("too many submissions")) {
     return "Dodano zbyt wiele okazji w krótkim czasie. Spróbuj ponownie później.";
@@ -91,6 +100,13 @@ export async function submitDeal(
       const description = formData.description.trim() || undefined;
       const storeName = formData.storeName.trim();
       const storeAddress = formData.storeAddress.trim();
+      const locationId = formData.selectedStoreId ?? undefined;
+      const chainBrandId = formData.applyToAllChainStores
+        ? (formData.selectedStoreBrandId ?? undefined)
+        : undefined;
+      const chainBrandName = formData.applyToAllChainStores
+        ? (formData.selectedStoreBrandName ?? undefined)
+        : undefined;
       const dealCoordinates = formData.location ?? DEFAULT_CENTER;
 
       return {
@@ -99,6 +115,9 @@ export async function submitDeal(
         description,
         storeName,
         storeAddress,
+        locationId,
+        chainBrandId,
+        chainBrandName,
         dealCoordinates,
         price,
         discountLabel,
@@ -115,6 +134,7 @@ export async function submitDeal(
           p_location_latitude: formData.location?.latitude,
           p_location_longitude: formData.location?.longitude,
           p_description: description,
+          p_apply_to_all_stores: formData.applyToAllChainStores,
         },
       };
     },
@@ -133,6 +153,9 @@ export async function submitDeal(
         description: prepared.description,
         storeName: prepared.storeName,
         address: prepared.storeAddress,
+        locationId: prepared.locationId,
+        brandId: prepared.chainBrandId,
+        brandName: prepared.chainBrandName,
         category: prepared.category,
         location: prepared.dealCoordinates,
         price: prepared.price,

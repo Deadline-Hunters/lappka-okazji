@@ -22,6 +22,9 @@ export type Deal = {
   description?: string;
   storeName: string;
   address: string;
+  locationId?: string;
+  brandId?: string;
+  brandName?: string;
   category: DealCategory;
   location: LatLng;
   price?: number;
@@ -36,6 +39,18 @@ export type Deal = {
   couponCode?: string;
   imageUrl?: string;
 };
+
+/**
+ * One deal can appear once per chain branch, so `id` alone is not unique in
+ * lists, caches and map markers. Votes, bookmarks and the details route keep
+ * using the real `id`.
+ */
+export function dealDisplayKey(deal: {
+  id: string;
+  locationId?: string;
+}): string {
+  return `${deal.id}:${deal.locationId ?? "own"}`;
+}
 
 export const CATEGORIES: Record<
   DealCategory,

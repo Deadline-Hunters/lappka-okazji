@@ -238,98 +238,6 @@ on conflict (id) do update set
   label = excluded.label,
   emoji = excluded.emoji;
 
--- Locations -----------------------------------------------------------------
-
-insert into public.locations (id, name, address, location) values
-  (
-    '10000000-0000-0000-0000-000000000001',
-    'Żabka',
-    'Rynek Główny',
-    st_setsrid(st_makepoint(19.9385, 50.0624), 4326)::geography
-  ),
-  (
-    '10000000-0000-0000-0000-000000000002',
-    'Biedronka',
-    'Floriańska',
-    st_setsrid(st_makepoint(19.9398, 50.0638), 4326)::geography
-  ),
-  (
-    '10000000-0000-0000-0000-000000000003',
-    'Ksero Pod Palmą',
-    'ul. Karmelicka',
-    st_setsrid(st_makepoint(19.9315, 50.0640), 4326)::geography
-  ),
-  (
-    '10000000-0000-0000-0000-000000000004',
-    'Piekarnia Pawlak',
-    'ul. Szewska',
-    st_setsrid(st_makepoint(19.9348, 50.0619), 4326)::geography
-  ),
-  (
-    '10000000-0000-0000-0000-000000000005',
-    'Kino Pod Baranami',
-    'Rynek Główny 27',
-    st_setsrid(st_makepoint(19.9356, 50.0612), 4326)::geography
-  ),
-  (
-    '10000000-0000-0000-0000-000000000006',
-    'Media Expert',
-    'ul. Floriańska 12',
-    st_setsrid(st_makepoint(19.9399, 50.0645), 4326)::geography
-  ),
-  (
-    '10000000-0000-0000-0000-000000000007',
-    'Pizzeria Trattoria',
-    null,
-    st_setsrid(st_makepoint(19.9360, 50.0630), 4326)::geography
-  ),
-  (
-    '10000000-0000-0000-0000-000000000008',
-    'Awiteks',
-    'Grodzka 12',
-    st_setsrid(st_makepoint(19.9375, 50.0576), 4326)::geography
-  ),
-  (
-    '10000000-0000-0000-0000-000000000009',
-    'Empik',
-    'Rynek Główny 5',
-    st_setsrid(st_makepoint(19.9370, 50.0618), 4326)::geography
-  ),
-  (
-    '10000000-0000-0000-0000-000000000010',
-    'Rossmann',
-    'ul. Długa 12',
-    st_setsrid(st_makepoint(19.9388, 50.0660), 4326)::geography
-  ),
-  (
-    '10000000-0000-0000-0000-000000000011',
-    'Decathlon',
-    'ul. Pawia 5',
-    st_setsrid(st_makepoint(19.9450, 50.0680), 4326)::geography
-  ),
-  (
-    '10000000-0000-0000-0000-000000000012',
-    'Multikino',
-    'ul. Pawia 5',
-    st_setsrid(st_makepoint(19.9445, 50.0685), 4326)::geography
-  ),
-  (
-    '10000000-0000-0000-0000-000000000013',
-    'Księgarnia Pod Globusem',
-    'ul. Długa 1',
-    st_setsrid(st_makepoint(19.9372, 50.0655), 4326)::geography
-  ),
-  (
-    '10000000-0000-0000-0000-000000000014',
-    'Fit Fabric',
-    'ul. Starowiślna 12',
-    st_setsrid(st_makepoint(19.9430, 50.0580), 4326)::geography
-  )
-on conflict (id) do update set
-  name = excluded.name,
-  address = excluded.address,
-  location = excluded.location;
-
 -- Brands --------------------------------------------------------------------
 
 insert into public.brands (id, name, logo_url, logo_background) values
@@ -342,11 +250,135 @@ insert into public.brands (id, name, logo_url, logo_background) values
   ('20000000-0000-0000-0000-000000000007', 'Rossmann', '', '#E6F0FA'),
   ('20000000-0000-0000-0000-000000000008', 'Decathlon', '', '#E3EEF7'),
   ('20000000-0000-0000-0000-000000000009', 'Multikino', '', '#EFE3F0'),
-  ('20000000-0000-0000-0000-000000000010', 'Fit Fabric', '', '#E8F3E6')
+  ('20000000-0000-0000-0000-000000000010', 'Fit Fabric', '', '#E8F3E6'),
+  ('20000000-0000-0000-0000-000000000011', 'Żabka', '', '#E6F4EA'),
+  ('20000000-0000-0000-0000-000000000012', 'Biedronka', '', '#FDE8E4'),
+  ('20000000-0000-0000-0000-000000000013', 'Media Expert', '', '#E8EAF6')
 on conflict (id) do update set
   name = excluded.name,
   logo_url = excluded.logo_url,
   logo_background = excluded.logo_background;
+
+-- Locations -----------------------------------------------------------------
+
+insert into public.locations (id, name, address, location, brand_id) values
+  (
+    '10000000-0000-0000-0000-000000000001',
+    'Żabka',
+    'Rynek Główny',
+    st_setsrid(st_makepoint(19.9385, 50.0624), 4326)::geography,
+    '20000000-0000-0000-0000-000000000011'
+  ),
+  (
+    '10000000-0000-0000-0000-000000000002',
+    'Biedronka',
+    'Floriańska',
+    st_setsrid(st_makepoint(19.9398, 50.0638), 4326)::geography,
+    '20000000-0000-0000-0000-000000000012'
+  ),
+  (
+    '10000000-0000-0000-0000-000000000003',
+    'Ksero Pod Palmą',
+    'ul. Karmelicka',
+    st_setsrid(st_makepoint(19.9315, 50.0640), 4326)::geography,
+    null
+  ),
+  (
+    '10000000-0000-0000-0000-000000000004',
+    'Piekarnia Pawlak',
+    'ul. Szewska',
+    st_setsrid(st_makepoint(19.9348, 50.0619), 4326)::geography,
+    null
+  ),
+  (
+    '10000000-0000-0000-0000-000000000005',
+    'Kino Pod Baranami',
+    'Rynek Główny 27',
+    st_setsrid(st_makepoint(19.9356, 50.0612), 4326)::geography,
+    null
+  ),
+  (
+    '10000000-0000-0000-0000-000000000006',
+    'Media Expert',
+    'ul. Floriańska 12',
+    st_setsrid(st_makepoint(19.9399, 50.0645), 4326)::geography,
+    '20000000-0000-0000-0000-000000000013'
+  ),
+  (
+    '10000000-0000-0000-0000-000000000007',
+    'Pizzeria Trattoria',
+    null,
+    st_setsrid(st_makepoint(19.9360, 50.0630), 4326)::geography,
+    null
+  ),
+  (
+    '10000000-0000-0000-0000-000000000008',
+    'Awiteks',
+    'Grodzka 12',
+    st_setsrid(st_makepoint(19.9375, 50.0576), 4326)::geography,
+    null
+  ),
+  (
+    '10000000-0000-0000-0000-000000000009',
+    'Empik',
+    'Rynek Główny 5',
+    st_setsrid(st_makepoint(19.9370, 50.0618), 4326)::geography,
+    '20000000-0000-0000-0000-000000000006'
+  ),
+  (
+    '10000000-0000-0000-0000-000000000010',
+    'Rossmann',
+    'ul. Długa 12',
+    st_setsrid(st_makepoint(19.9388, 50.0660), 4326)::geography,
+    '20000000-0000-0000-0000-000000000007'
+  ),
+  (
+    '10000000-0000-0000-0000-000000000011',
+    'Decathlon',
+    'ul. Pawia 5',
+    st_setsrid(st_makepoint(19.9450, 50.0680), 4326)::geography,
+    '20000000-0000-0000-0000-000000000008'
+  ),
+  (
+    '10000000-0000-0000-0000-000000000012',
+    'Multikino',
+    'ul. Pawia 5',
+    st_setsrid(st_makepoint(19.9445, 50.0685), 4326)::geography,
+    '20000000-0000-0000-0000-000000000009'
+  ),
+  (
+    '10000000-0000-0000-0000-000000000013',
+    'Księgarnia Pod Globusem',
+    'ul. Długa 1',
+    st_setsrid(st_makepoint(19.9372, 50.0655), 4326)::geography,
+    null
+  ),
+  (
+    '10000000-0000-0000-0000-000000000014',
+    'Fit Fabric',
+    'ul. Starowiślna 12',
+    st_setsrid(st_makepoint(19.9430, 50.0580), 4326)::geography,
+    '20000000-0000-0000-0000-000000000010'
+  ),
+  (
+    '10000000-0000-0000-0000-000000000015',
+    'Żabka',
+    'ul. Starowiślna 20',
+    st_setsrid(st_makepoint(19.9420, 50.0590), 4326)::geography,
+    '20000000-0000-0000-0000-000000000011'
+  ),
+  (
+    '10000000-0000-0000-0000-000000000016',
+    'Empik',
+    'Galeria Krakowska',
+    st_setsrid(st_makepoint(19.9460, 50.0670), 4326)::geography,
+    '20000000-0000-0000-0000-000000000006'
+  )
+on conflict (id) do update set
+  name = excluded.name,
+  address = excluded.address,
+  location = excluded.location,
+  brand_id = excluded.brand_id;
 
 -- Coupons -------------------------------------------------------------------
 
@@ -521,6 +553,7 @@ insert into public.deals (
   id,
   created_by,
   location_id,
+  brand_id,
   category_id,
   title,
   description,
@@ -538,6 +571,7 @@ insert into public.deals (
     '40000000-0000-0000-0000-000000000001',
     '11111111-1111-1111-1111-111111111111',
     '10000000-0000-0000-0000-000000000001',
+    null,
     'kawa',
     'Kawa 2 za 1 (dowolna wielkość)',
     'Wszystkie rodzaje kawy z ekspresu na wynos.',
@@ -555,6 +589,7 @@ insert into public.deals (
     '40000000-0000-0000-0000-000000000002',
     null,
     '10000000-0000-0000-0000-000000000002',
+    null,
     'jedzenie',
     'Lody rzemieślnicze Marletto 500ml',
     'Promocja wielosztukowa przy zakupie 3 opakowań z kartą sklepu.',
@@ -572,6 +607,7 @@ insert into public.deals (
     '40000000-0000-0000-0000-000000000003',
     null,
     '10000000-0000-0000-0000-000000000003',
+    null,
     'uslugi',
     'Druk pracy dyplomowej & twarda oprawa ze złoceniem',
     'Zniżka na hasło "SESJA24" przy okazaniu legitymacji studenckiej. Czas realizacji poniżej 2h.',
@@ -589,6 +625,7 @@ insert into public.deals (
     '40000000-0000-0000-0000-000000000004',
     null,
     '10000000-0000-0000-0000-000000000004',
+    null,
     'jedzenie',
     'Pieczywo rzemieślnicze & słodkie bułki po 19:00',
     'Wszystkie wypieki z bieżącego dnia przecenione o połowę.',
@@ -606,6 +643,7 @@ insert into public.deals (
     '40000000-0000-0000-0000-000000000005',
     null,
     '10000000-0000-0000-0000-000000000005',
+    null,
     'rozrywka',
     'Bilety do kina 2 za 1 na seanse popołudniowe',
     null,
@@ -623,6 +661,7 @@ insert into public.deals (
     '40000000-0000-0000-0000-000000000006',
     null,
     '10000000-0000-0000-0000-000000000006',
+    null,
     'elektronika',
     'Słuchawki bezprzewodowe ANC -40%',
     null,
@@ -640,6 +679,7 @@ insert into public.deals (
     '40000000-0000-0000-0000-000000000007',
     '11111111-1111-1111-1111-111111111111',
     '10000000-0000-0000-0000-000000000007',
+    null,
     'jedzenie',
     'Pizza z pieca -40% po 20:00',
     null,
@@ -658,6 +698,7 @@ insert into public.deals (
     '40000000-0000-0000-0000-000000000008',
     '11111111-1111-1111-1111-111111111111',
     '10000000-0000-0000-0000-000000000002',
+    null,
     'jedzenie',
     'Lody Marletto 2+1 GRATIS',
     null,
@@ -676,6 +717,7 @@ insert into public.deals (
     '40000000-0000-0000-0000-000000000009',
     '11111111-1111-1111-1111-111111111111',
     '10000000-0000-0000-0000-000000000008',
+    null,
     'jedzenie',
     'Croissant maślany -50%',
     null,
@@ -694,6 +736,7 @@ insert into public.deals (
     '40000000-0000-0000-0000-000000000010',
     '11111111-1111-1111-1111-111111111112',
     '10000000-0000-0000-0000-000000000009',
+    '20000000-0000-0000-0000-000000000006',
     'ksiazki',
     'Książki -20% na hasło STUDENT',
     'Rabat na całą ofertę książek, z wyłączeniem podręczników i gier.',
@@ -711,6 +754,7 @@ insert into public.deals (
     '40000000-0000-0000-0000-000000000011',
     '11111111-1111-1111-1111-111111111114',
     '10000000-0000-0000-0000-000000000010',
+    null,
     'zdrowie',
     'Kosmetyki pielęgnacyjne -25%',
     'Oferta dotyczy kosmetyków własnych marek Rossmanna.',
@@ -728,6 +772,7 @@ insert into public.deals (
     '40000000-0000-0000-0000-000000000012',
     '11111111-1111-1111-1111-111111111113',
     '10000000-0000-0000-0000-000000000011',
+    null,
     'sport',
     'Buty do biegania -30%',
     'Wybrane modele obuwia treningowego. Rabat dostępny również online.',
@@ -745,6 +790,7 @@ insert into public.deals (
     '40000000-0000-0000-0000-000000000013',
     '11111111-1111-1111-1111-111111111112',
     '10000000-0000-0000-0000-000000000012',
+    null,
     'rozrywka',
     'Bilet do kina 2D za 15 zł',
     'Ważny od poniedziałku do czwartku, z wyłączeniem premier.',
@@ -762,6 +808,7 @@ insert into public.deals (
     '40000000-0000-0000-0000-000000000014',
     '11111111-1111-1111-1111-111111111114',
     '10000000-0000-0000-0000-000000000014',
+    null,
     'sport',
     'Karnet miesięczny open -30%',
     'Karnet obejmuje siłownię i strefę cardio. Wymagana legitymacja studencka.',
@@ -779,6 +826,7 @@ insert into public.deals (
     '40000000-0000-0000-0000-000000000015',
     '11111111-1111-1111-1111-111111111113',
     '10000000-0000-0000-0000-000000000009',
+    null,
     'ksiazki',
     'Zeszyt A5 3 w cenie 2',
     'Promocja na zeszyty w kratkę i w linie z wybranych serii.',
@@ -796,6 +844,7 @@ insert into public.deals (
     '40000000-0000-0000-0000-000000000016',
     '11111111-1111-1111-1111-111111111112',
     '10000000-0000-0000-0000-000000000013',
+    null,
     'ksiazki',
     'Książki akademickie -15%',
     'Rabat na wybrane pozycje z działu nauk społecznych i humanistycznych.',
@@ -813,6 +862,7 @@ insert into public.deals (
     '40000000-0000-0000-0000-000000000017',
     '11111111-1111-1111-1111-111111111113',
     '10000000-0000-0000-0000-000000000001',
+    null,
     'jedzenie',
     'Kanapka z kurczakiem -30%',
     'Oferta na kanapki z witryny, ważna do wyczerpania zapasów.',
@@ -830,6 +880,7 @@ insert into public.deals (
     '40000000-0000-0000-0000-000000000018',
     '11111111-1111-1111-1111-111111111114',
     '10000000-0000-0000-0000-000000000010',
+    null,
     'zdrowie',
     'Maseczki nawilżające -50%',
     'Dotyczy maseczek w saszetkach z wybranej linii.',
@@ -847,6 +898,7 @@ insert into public.deals (
     '40000000-0000-0000-0000-000000000098',
     '11111111-1111-1111-1111-111111111113',
     '10000000-0000-0000-0000-000000000002',
+    null,
     'jedzenie',
     'Ser żółty w plastrach 1+1 gratis',
     'Promocja z kartą sklepu na wybrane opakowania.',
@@ -864,6 +916,7 @@ insert into public.deals (
     '40000000-0000-0000-0000-000000000099',
     '11111111-1111-1111-1111-111111111113',
     '10000000-0000-0000-0000-000000000001',
+    null,
     'kawa',
     'Kawa mrożona za 1 zł (podejrzana)',
     'Zgłoszone przez społeczność jako nieaktualne w tym punkcie.',
@@ -880,6 +933,7 @@ insert into public.deals (
 on conflict (id) do update set
   created_by = excluded.created_by,
   location_id = excluded.location_id,
+  brand_id = excluded.brand_id,
   category_id = excluded.category_id,
   title = excluded.title,
   description = excluded.description,
