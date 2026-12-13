@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext } from "react";
 import type { Session } from "@supabase/supabase-js";
 
 import { Alert } from "@/lib/alert";
+import { commonMessages, sessionMessages } from "@/messages";
 import { getReturnPath, hasAccount, type ReturnPath } from "./auth-navigation";
 
 type AuthSessionContextValue = {
@@ -44,12 +45,12 @@ export function useRequireAccount() {
     }
 
     Alert.alert(
-      "Ta akcja wymaga konta",
-      "Zaloguj się, aby głosować, dodawać okazje i zbierać Łappsy.",
+      sessionMessages.dialogs.accountRequiredTitle,
+      sessionMessages.dialogs.accountRequiredMessage,
       [
-        { text: "Anuluj", style: "cancel" },
+        { text: commonMessages.actions.cancel, style: "cancel" },
         {
-          text: "Zaloguj się",
+          text: commonMessages.actions.signIn,
           onPress: () => {
             openAuth(getReturnPath(pathname));
           },

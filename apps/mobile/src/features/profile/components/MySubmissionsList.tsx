@@ -3,6 +3,7 @@ import { StyleSheet, View } from "react-native";
 import { Button } from "@/components/Button";
 import { EmptyState } from "@/components/EmptyState";
 import { LoadingState } from "@/components/LoadingState";
+import { commonMessages, profileMessages } from "@/messages";
 import { spacing } from "@/theme";
 
 import { useMySubmissions } from "../hooks/useMySubmissions";
@@ -31,7 +32,7 @@ export function MySubmissionsList({ refreshKey = 0 }: Props) {
   } = useMySubmissions(refreshKey);
 
   if (isLoading && submissions.length === 0) {
-    return <LoadingState message="Ładowanie Twoich zgłoszeń..." />;
+    return <LoadingState message={profileMessages.states.loadingSubmissions} />;
   }
 
   if (error) {
@@ -40,9 +41,9 @@ export function MySubmissionsList({ refreshKey = 0 }: Props) {
         card
         icon="alert-circle-outline"
         tone="danger"
-        title="Nie udało się pobrać zgłoszeń"
+        title={profileMessages.errors.submissionsLoadTitle}
         message={error.message}
-        action={{ label: "Spróbuj ponownie", onPress: refresh }}
+        action={{ label: commonMessages.actions.retry, onPress: refresh }}
       />
     );
   }
@@ -52,8 +53,8 @@ export function MySubmissionsList({ refreshKey = 0 }: Props) {
       <EmptyState
         card
         icon="pricetag-outline"
-        title="Brak zgłoszeń"
-        message="Nie dodałeś jeszcze żadnych okazji. Znalazłeś dobrą promocję w okolicy? Podziel się nią z innymi użytkownikami!"
+        title={profileMessages.states.emptySubmissionsTitle}
+        message={profileMessages.states.emptySubmissionsMessage}
       />
     );
   }
@@ -69,9 +70,9 @@ export function MySubmissionsList({ refreshKey = 0 }: Props) {
           card
           icon="alert-circle-outline"
           tone="danger"
-          title="Nie udało się pobrać starszych zgłoszeń"
+          title={profileMessages.errors.submissionsLoadMoreTitle}
           message={loadMoreError.message}
-          action={{ label: "Spróbuj ponownie", onPress: loadMore }}
+          action={{ label: commonMessages.actions.retry, onPress: loadMore }}
         />
       ) : hasMore ? (
         <Button

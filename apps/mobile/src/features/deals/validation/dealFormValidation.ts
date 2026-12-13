@@ -1,7 +1,8 @@
 import type { LatLng } from "@/lib/geo";
+import { dealsMessages } from "@/messages";
 
 import type { DealCategory } from "../types";
-import { hasProfanity, PROFANITY_ERROR_MESSAGE } from "./profanity";
+import { hasProfanity } from "./profanity";
 
 export type ExpirationType = "today" | "tomorrow" | "custom" | "none";
 export type OfferValueMode = "price" | "discount";
@@ -100,25 +101,25 @@ export function validateStep1(data: Partial<DealFormData>): {
   const trimmedTitle = (data.title ?? "").trim();
 
   if (!trimmedTitle) {
-    errors.title = "Wprowadź tytuł okazji";
+    errors.title = dealsMessages.validation.titleRequired;
   } else if (trimmedTitle.length < 3) {
-    errors.title = "Tytuł musi mieć co najmniej 3 znaki";
+    errors.title = dealsMessages.validation.titleTooShort;
   } else if (trimmedTitle.length > 120) {
-    errors.title = "Tytuł może mieć maksymalnie 120 znaków";
+    errors.title = dealsMessages.validation.titleTooLong;
   } else if (hasProfanity(trimmedTitle)) {
-    errors.title = PROFANITY_ERROR_MESSAGE;
+    errors.title = dealsMessages.validation.profanity;
   }
 
   if (!data.category) {
-    errors.category = "Wybierz kategorię okazji";
+    errors.category = dealsMessages.validation.categoryRequired;
   }
 
   const mode = data.offerMode ?? "price";
   if (mode === "price" && data.price != null) {
     if (Number.isNaN(data.price) || data.price < 0) {
-      errors.price = "Cena nie może być ujemna";
+      errors.price = dealsMessages.validation.priceNegative;
     } else if (data.price > 999999.99) {
-      errors.price = "Cena jest zbyt wysoka";
+      errors.price = dealsMessages.validation.priceTooHigh;
     }
   }
 
@@ -128,7 +129,7 @@ export function validateStep1(data: Partial<DealFormData>): {
       data.discountPercentage < 1 ||
       data.discountPercentage > 99
     ) {
-      errors.discountPercentage = "Podaj zniżkę w zakresie od 1 do 99%";
+      errors.discountPercentage = dealsMessages.validation.discountRange;
     }
   }
 
@@ -151,26 +152,26 @@ export function validateStep2(data: Partial<DealFormData>): {
     data.location.longitude < -180 ||
     data.location.longitude > 180
   ) {
-    errors.location = "Wybierz prawidłową lokalizację okazji na mapie";
+    errors.location = dealsMessages.validation.locationInvalid;
   }
 
   const trimmedStore = (data.storeName ?? "").trim();
   if (!trimmedStore) {
-    errors.storeName = "Wpisz nazwę sklepu / lokalu lub wybierz punkt z listy";
+    errors.storeName = dealsMessages.validation.storeNameRequired;
   } else if (trimmedStore.length < 2) {
-    errors.storeName = "Nazwa sklepu lub lokalu musi mieć co najmniej 2 znaki";
+    errors.storeName = dealsMessages.validation.storeNameTooShort;
   } else if (trimmedStore.length > 120) {
-    errors.storeName = "Nazwa miejsca może mieć maksymalnie 120 znaków";
+    errors.storeName = dealsMessages.validation.storeNameTooLong;
   } else if (!data.selectedStoreId && hasProfanity(trimmedStore)) {
-    errors.storeName = PROFANITY_ERROR_MESSAGE;
+    errors.storeName = dealsMessages.validation.profanity;
   }
 
   const trimmedAddress = (data.storeAddress ?? "").trim();
   if (trimmedAddress) {
     if (trimmedAddress.length > 200) {
-      errors.storeAddress = "Adres może mieć maksymalnie 200 znaków";
+      errors.storeAddress = dealsMessages.validation.storeAddressTooLong;
     } else if (!data.selectedStoreId && hasProfanity(trimmedAddress)) {
-      errors.storeAddress = PROFANITY_ERROR_MESSAGE;
+      errors.storeAddress = dealsMessages.validation.profanity;
     }
   }
 
@@ -190,7 +191,7 @@ export function validateStep3(data: Partial<DealFormData>): {
   if (expType === "custom") {
     const parsedDays = parseCustomDays(data.customDays);
     if (parsedDays === null) {
-      errors.validUntil = "Podaj poprawną liczbę dni (od 1 do 365)";
+      errors.validUntil = dealsMessages.validation.customDaysInvalid;
     }
   } else if (expType !== "none") {
     const expDate = getCalculatedExpirationDate(
@@ -198,16 +199,16 @@ export function validateStep3(data: Partial<DealFormData>): {
       data.customDays ?? "3",
     );
     if (expDate && expDate.getTime() <= Date.now()) {
-      errors.validUntil = "Termin ważności nie może być w przeszłości";
+      errors.validUntil = dealsMessages.validation.validUntilPast;
     }
   }
 
   const trimmedDesc = (data.description ?? "").trim();
   if (trimmedDesc) {
     if (trimmedDesc.length > 1000) {
-      errors.description = "Wskazówka może mieć maksymalnie 1000 znaków";
+      errors.description = dealsMessages.validation.descriptionTooLong;
     } else if (hasProfanity(trimmedDesc)) {
-      errors.description = PROFANITY_ERROR_MESSAGE;
+      errors.description = dealsMessages.validation.profanity;
     }
   }
 

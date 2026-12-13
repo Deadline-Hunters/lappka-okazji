@@ -1,5 +1,6 @@
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 
+import { commonMessages } from "@/messages";
 import { colors, spacing } from "@/theme";
 
 type Props = {
@@ -13,7 +14,7 @@ export function LoadingState({ message, fill = false }: Props) {
     <View
       style={[styles.container, fill ? styles.fill : null]}
       accessibilityRole="progressbar"
-      accessibilityLabel={message ?? "Ładowanie"}
+      accessibilityLabel={message ?? commonMessages.states.loadingDefault}
     >
       <ActivityIndicator size="large" color={colors.primary} />
       {message ? <Text style={styles.message}>{message}</Text> : null}

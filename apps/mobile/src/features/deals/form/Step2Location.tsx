@@ -17,6 +17,7 @@ import DealsMap from "@/features/map/DealsMap";
 import type { CameraTarget, MapMarker } from "@/features/map/types";
 import { useUserLocation } from "@/features/map/useUserLocation";
 import { DEFAULT_CENTER, formatDistance, type LatLng } from "@/lib/geo";
+import { commonMessages, dealsMessages } from "@/messages";
 import { colors, radius, spacing } from "@/theme";
 
 import {
@@ -68,9 +69,7 @@ export function Step2Location({ data, errors, onChange }: Props) {
       setStores(list);
     } catch (err) {
       console.error("[Step2Location] Failed to load nearby stores:", err);
-      setStoreFetchError(
-        "Nie udało się pobrać listy pobliskich sklepów. Możesz wskazać punkt ręcznie.",
-      );
+      setStoreFetchError(dealsMessages.errors.loadNearbyStoresFailed);
     } finally {
       setIsLoadingStores(false);
     }
@@ -174,8 +173,7 @@ export function Step2Location({ data, errors, onChange }: Props) {
       {gpsStatus === "denied" ? (
         <View style={styles.warningNotice}>
           <Text style={styles.warningText}>
-            Dostęp do GPS jest wyłączony. Użyto domyślnego punktu w Krakowie.
-            Możesz przesunąć pinezkę lub wybrać sklep z listy poniżej.
+            {dealsMessages.info.gpsDisabledNotice}
           </Text>
         </View>
       ) : null}
@@ -276,25 +274,25 @@ export function Step2Location({ data, errors, onChange }: Props) {
           <View style={styles.loaderContainer}>
             <ActivityIndicator size="small" color={colors.primary} />
             <Text style={styles.loaderText}>
-              Wyszukiwanie sklepów w okolicy...
+              {dealsMessages.states.loadingNearbyStores}
             </Text>
           </View>
         ) : storeFetchError ? (
           <EmptyState
             card
             tone="danger"
-            title="Błąd pobierania"
+            title={dealsMessages.errors.loadNearbyStoresTitle}
             message={storeFetchError}
             action={{
-              label: "Spróbuj ponownie",
+              label: commonMessages.actions.retry,
               onPress: () => void loadStores(selectedPoint),
             }}
           />
         ) : stores.length === 0 ? (
           <EmptyState
             card
-            title="Brak zapisanych sklepów"
-            message="W promieniu 5 km nie ma zarejestrowanych sklepów. Wpisz nazwę sklepu lub lokalu powyżej."
+            title={dealsMessages.states.emptyNearbyStoresTitle}
+            message={dealsMessages.states.emptyNearbyStoresMessage}
           />
         ) : (
           <View style={styles.storesList}>

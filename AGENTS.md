@@ -45,7 +45,7 @@ cd apps/mobile && npx expo install --check  # verify SDK-compatible versions
 - **Styling:** colors, spacing, radius and shadows come from `@/theme`, with no stray hex values. Use `StyleSheet.create`. Add new tokens only when Figma needs them, and **never change an existing value**, because that restyles other people's screens.
 - **Shared files** affect everyone: `theme/index.ts`, `features/deals/types.ts`, `lib/geo.ts`, `app/(tabs)/_layout.tsx`, `package.json`/lock, `app.json`. List every change to them in the PR.
 - **Mobile UX:** handle the keyboard (`keyboardShouldPersistTaps`, dismiss on drag), give every list Polish empty and error states, and keep tap targets at 44 px or more (`IconButton` adds `hitSlop`). Android comes first.
-- **Errors:** log with `console.error` and context; keep validation inline and don't show `Alert` popups for failures. Import `Alert` from `@/lib/alert`, not `react-native`: native platforms use the system alert, web uses SweetAlert2, and web alerts support up to two buttons.
+- **Errors & messages:** log with `console.error` and context; keep validation inline and don't show `Alert` popups for failures. Import `Alert` from `@/lib/alert`, not `react-native`: native platforms use the system alert, web uses SweetAlert2, and web alerts support up to two buttons. Put user-facing errors, validation messages, toasts/notices, dialogs, and loading/empty state texts in `src/messages/<domain>.ts` (or `src/messages/common.ts` when shared), grouped into `errors`, `validation`, `info`, `dialogs`, and `states` (re-exported via `@/messages`).
 - **Database:** use the typed Supabase client (`createClient<Database>` with `database.types.ts`) and infer RPC/table results. Don't hand-write row types or casts.
 - **Native dirs:** `ios/` and `android/` are generated (Continuous Native Generation) and gitignored. Never edit or commit them.
 
@@ -57,6 +57,7 @@ apps/mobile/src/
 ├── components/   # shared UI
 ├── features/     # admin, auth, coupons, deals (with form/), map, preferences, profile
 ├── lib/          # supabase, auth session, alert, format, geo, search, db types
+├── messages/     # user-facing errors, validation, info, dialogs and state texts by domain
 └── theme/        # colors, spacing, radius, shadows
 ```
 

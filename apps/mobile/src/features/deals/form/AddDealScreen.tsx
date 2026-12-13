@@ -22,6 +22,7 @@ import { ScreenHeader } from "@/components/ScreenHeader";
 import { Toast } from "@/components/Toast";
 import { Alert } from "@/lib/alert";
 import { useAuthSession, useRequireAccount } from "@/lib/auth-session";
+import { dealsMessages } from "@/messages";
 import { colors, spacing } from "@/theme";
 
 import { Step1Details } from "./Step1Details";
@@ -103,12 +104,12 @@ export function AddDealScreen() {
 
     if (isDirty) {
       Alert.alert(
-        "Opuścić formularz?",
-        "Wprowadzone dane nie zostały jeszcze opublikowane i zostaną utracone.",
+        dealsMessages.dialogs.leaveFormTitle,
+        dealsMessages.dialogs.leaveFormMessage,
         [
-          { text: "Zostań", style: "cancel" },
+          { text: dealsMessages.dialogs.leaveFormStay, style: "cancel" },
           {
-            text: "Opuść",
+            text: dealsMessages.dialogs.leaveFormConfirm,
             style: "destructive",
             onPress: () => router.back(),
           },
@@ -176,7 +177,7 @@ export function AddDealScreen() {
     const fullValidation = validateAll(formData);
     if (!fullValidation.isValid) {
       setErrors(fullValidation.errors);
-      showToast("Sprawdź poprawność pól formularza.");
+      showToast(dealsMessages.validation.checkFormFields);
       return;
     }
 
@@ -189,7 +190,7 @@ export function AddDealScreen() {
     try {
       const result = await submitDeal(formData, userId);
 
-      showToast("Okazja została pomyślnie opublikowana!");
+      showToast(dealsMessages.info.published);
 
       redirectTimerRef.current = setTimeout(() => {
         router.replace({
@@ -208,7 +209,7 @@ export function AddDealScreen() {
       const errorMessage =
         err instanceof Error && err.message
           ? err.message
-          : "Nie udało się opublikować okazji. Spróbuj ponownie później.";
+          : dealsMessages.errors.publishFailed;
       showToast(errorMessage);
     }
   };

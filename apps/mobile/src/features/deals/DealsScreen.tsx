@@ -18,6 +18,7 @@ import { useUserLocation } from "@/features/map/useUserLocation";
 import { Alert } from "@/lib/alert";
 import { useRequireAccount } from "@/lib/auth-session";
 import { DEFAULT_CENTER, distanceInMeters, type LatLng } from "@/lib/geo";
+import { commonMessages, dealsMessages } from "@/messages";
 import { colors, radius, shadows, spacing } from "@/theme";
 
 import { DealCard } from "./components/DealCard";
@@ -63,7 +64,7 @@ export function DealsScreen() {
     async (target: LatLng) => {
       const ok = await refreshDeals(target);
       if (!ok) {
-        showToast("Nie udało się odświeżyć okazji");
+        showToast(dealsMessages.errors.refreshFailed);
       }
     },
     [refreshDeals, showToast],
@@ -166,8 +167,8 @@ export function DealsScreen() {
           placeholder="Szukaj okazji w okolicy (np. kawa, obiad, sł...)"
           onFilterPress={() => {
             Alert.alert(
-              "Filtry",
-              "Filtrowanie zaawansowane (kategorie, widełki cenowe) w przygotowaniu.",
+              commonMessages.dialogs.filtersTitle,
+              dealsMessages.dialogs.filtersComingSoon,
             );
           }}
         />
@@ -210,16 +211,16 @@ export function DealsScreen() {
         }
         ListEmptyComponent={
           isLoading ? (
-            <LoadingState message="Wczytywanie okazji z okolicy..." />
+            <LoadingState message={dealsMessages.states.loadingNearby} />
           ) : error ? (
             <EmptyState
               card
               tone="danger"
               icon="cloud-offline-outline"
-              title="Nie udało się pobrać okazji"
+              title={dealsMessages.errors.loadNearbyTitle}
               message={error}
               action={{
-                label: "Spróbuj ponownie",
+                label: commonMessages.actions.retry,
                 onPress: () => void refreshDeals(referenceLocation),
               }}
             />
@@ -227,15 +228,15 @@ export function DealsScreen() {
             <EmptyState
               card
               icon="search-outline"
-              title="Brak okazji"
-              message={`Nie znaleziono ofert pasujących do „${trimmedQuery}”. Spróbuj użyć innych słów kluczowych lub zmienić filtry.`}
+              title={dealsMessages.states.emptySearchTitle}
+              message={dealsMessages.states.emptySearchMessage(trimmedQuery)}
             />
           ) : (
             <EmptyState
               card
               icon="pricetag-outline"
-              title="Brak aktywnych okazji"
-              message="W Twojej okolicy nie ma jeszcze dodanych okazji. Bądź pierwszy i podziel się promocją!"
+              title={dealsMessages.states.emptyAreaTitle}
+              message={dealsMessages.states.emptyAreaMessage}
             />
           )
         }

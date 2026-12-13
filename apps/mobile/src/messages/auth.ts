@@ -1,4 +1,4 @@
-export const authTexts = {
+export const authMessages = {
   fields: {
     firstName: "Imię",
     lastName: "Nazwisko",
@@ -17,7 +17,7 @@ export const authTexts = {
     resendCode: "Wyślij kod ponownie",
     backToLogin: "Wróć do logowania",
   },
-  alertTitles: {
+  dialogs: {
     checkData: "Sprawdź dane",
     checkEmail: "Sprawdź pocztę",
     loginFailed: "Nie udało się zalogować",
@@ -36,7 +36,7 @@ export const authTexts = {
     password: "Hasło musi mieć co najmniej 6 znaków.",
     passwordsMismatch: "Hasła muszą być takie same.",
   },
-  notices: {
+  info: {
     registrationConfirmation:
       "Wysłaliśmy kod potwierdzający na podany adres e-mail. Wpisz go, aby aktywować konto.",
     confirmationCodeSent:

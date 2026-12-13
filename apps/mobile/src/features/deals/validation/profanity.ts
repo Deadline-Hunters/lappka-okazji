@@ -1094,6 +1094,3 @@ export function hasProfanity(text: string | null | undefined): boolean {
 
   return false;
 }
-
-export const PROFANITY_ERROR_MESSAGE =
-  "Treść zawiera niedozwolone słowa. Zmień ją przed opublikowaniem okazji.";

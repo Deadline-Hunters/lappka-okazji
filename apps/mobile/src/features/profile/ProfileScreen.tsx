@@ -7,6 +7,7 @@ import { Card } from "@/components/Card";
 import { EmptyState } from "@/components/EmptyState";
 import { LoadingState } from "@/components/LoadingState";
 import { useAuthSession } from "@/lib/auth-session";
+import { commonMessages, profileMessages } from "@/messages";
 import { colors, spacing } from "@/theme";
 
 import { LogoutButton } from "./components/LogoutButton";
@@ -36,7 +37,9 @@ function UserProfile() {
       : "Moje zgłoszenia";
 
   if (isLoading && !profile) {
-    return <LoadingState message="Ładowanie profilu..." fill />;
+    return (
+      <LoadingState message={profileMessages.states.loadingProfile} fill />
+    );
   }
 
   if (error && !profile) {
@@ -44,9 +47,9 @@ function UserProfile() {
       <EmptyState
         icon="alert-circle-outline"
         tone="danger"
-        title="Nie udało się załadować profilu"
+        title={profileMessages.errors.loadTitle}
         message={error.message}
-        action={{ label: "Spróbuj ponownie", onPress: refetch }}
+        action={{ label: commonMessages.actions.retry, onPress: refetch }}
         fill
       />
     );
@@ -80,11 +83,13 @@ function UserProfile() {
           card
           tone="danger"
           icon="ban-outline"
-          title="Konto zablokowane"
+          title={profileMessages.info.accountBannedTitle}
           message={
             profile.user.banReason
-              ? `Powód: ${profile.user.banReason}. Możesz przeglądać okazje, ale dodawanie i głosowanie jest wyłączone.`
-              : "Twoje konto zostało zablokowane. Możesz przeglądać okazje, ale dodawanie i głosowanie jest wyłączone."
+              ? profileMessages.info.accountBannedWithReason(
+                  profile.user.banReason,
+                )
+              : profileMessages.info.accountBannedDefault
           }
         />
       ) : null}
@@ -136,10 +141,13 @@ export function ProfileScreen() {
       <EmptyState
         card
         icon="person-outline"
-        title="Przeglądasz jako gość"
-        message="Konto jest potrzebne, aby dodawać i potwierdzać okazje oraz zbierać Łappsy."
+        title={profileMessages.states.guestTitle}
+        message={profileMessages.states.guestMessage}
       />
-      <Button label="Zaloguj się" onPress={() => openProfileAuth("login")} />
+      <Button
+        label={commonMessages.actions.signIn}
+        onPress={() => openProfileAuth("login")}
+      />
       <Button
         label="Załóż konto"
         variant="secondary"
