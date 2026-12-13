@@ -12,6 +12,7 @@ import {
 } from "@/components/SegmentedControl";
 import { TextField } from "@/components/TextField";
 import { Alert } from "@/lib/alert";
+import { dealsMessages } from "@/messages";
 import { colors, spacing } from "@/theme";
 
 import { CATEGORIES, type DealCategory } from "../types";
@@ -97,8 +98,8 @@ export function Step1Details({ data, errors, onChange }: Props) {
 
       if (!permission.granted) {
         Alert.alert(
-          "Wymagany dostęp do galerii",
-          "Aby wybrać zdjęcie z pamięci urządzenia, zezwól aplikacji na dostęp do zdjęć w ustawieniach systemu.",
+          dealsMessages.dialogs.galleryPermissionTitle,
+          dealsMessages.dialogs.galleryPermissionMessage,
         );
         return;
       }
@@ -115,8 +116,8 @@ export function Step1Details({ data, errors, onChange }: Props) {
       }
     } catch {
       Alert.alert(
-        "Błąd galerii",
-        "Wystąpił nieoczekiwany problem podczas otwierania galerii zdjęć. Spróbuj ponownie.",
+        dealsMessages.errors.galleryErrorTitle,
+        dealsMessages.errors.galleryErrorMessage,
       );
     } finally {
       setIsPickingImage(false);
@@ -130,8 +131,8 @@ export function Step1Details({ data, errors, onChange }: Props) {
 
       if (!permission.granted) {
         Alert.alert(
-          "Wymagany dostęp do aparatu",
-          "Aby zrobić zdjęcie okazji, zezwól aplikacji na dostęp do aparatu w ustawieniach systemu.",
+          dealsMessages.dialogs.cameraPermissionTitle,
+          dealsMessages.dialogs.cameraPermissionMessage,
         );
         return;
       }
@@ -147,8 +148,8 @@ export function Step1Details({ data, errors, onChange }: Props) {
       }
     } catch {
       Alert.alert(
-        "Błąd aparatu",
-        "Wystąpił problem podczas uruchamiania aparatu fotograficznego. Spróbuj ponownie.",
+        dealsMessages.errors.cameraErrorTitle,
+        dealsMessages.errors.cameraErrorMessage,
       );
     } finally {
       setIsPickingImage(false);

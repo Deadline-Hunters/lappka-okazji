@@ -2,13 +2,13 @@ import { DEFAULT_CENTER, type LatLng } from "@/lib/geo";
 import { queryInvalidations } from "@/lib/query-cache";
 import { queryClient } from "@/lib/query-client";
 import { supabase } from "@/lib/supabase";
+import { dealsMessages } from "@/messages";
 
 import type { Deal, DealCategory } from "../types";
 import {
   getCalculatedExpirationDate,
   type DealFormData,
 } from "../validation/dealFormValidation";
-import { PROFANITY_ERROR_MESSAGE } from "../validation/profanity";
 import { deleteDealImage, uploadDealImage } from "./dealImageService";
 import { recordSubmittedDeal } from "./dealsCache";
 import { fetchApprovedDeals } from "./dealsService";
@@ -39,25 +39,25 @@ function mapSubmissionErrorMessage(code?: string, rawMessage?: string): string {
   const msg = (rawMessage ?? "").toLowerCase();
 
   if (msg.includes("account is banned")) {
-    return "Twoje konto zostało zablokowane i nie może publikować okazji.";
+    return dealsMessages.errors.accountBanned;
   }
   if (msg.includes("prohibited words")) {
-    return PROFANITY_ERROR_MESSAGE;
+    return dealsMessages.errors.profanity;
   }
   if (msg.includes("image_url must reference")) {
-    return "Nieprawidłowe zdjęcie okazji. Dodaj zdjęcie ponownie.";
+    return dealsMessages.errors.invalidImage;
   }
   if (code === "54000" || msg.includes("too many submissions")) {
-    return "Dodano zbyt wiele okazji w krótkim czasie. Spróbuj ponownie później.";
+    return dealsMessages.errors.tooManySubmissions;
   }
   if (code === "28000" || msg.includes("authentication required")) {
-    return "Zaloguj się ponownie, aby opublikować okazję.";
+    return dealsMessages.errors.authRequiredForPublish;
   }
   if (code === "22023" || code === "23514") {
-    return "Nieprawidłowe dane okazji. Sprawdź pola formularza i spróbuj ponownie.";
+    return dealsMessages.errors.invalidSubmissionData;
   }
 
-  return "Nie udało się opublikować okazji. Spróbuj ponownie później.";
+  return dealsMessages.errors.publishFailed;
 }
 
 /**

@@ -1,5 +1,6 @@
 import type { Database } from "@/lib/database.types";
 import { supabase } from "@/lib/supabase";
+import { commonMessages, profileMessages } from "@/messages";
 
 import type {
   MySubmissionDto,
@@ -52,8 +53,6 @@ const SUBMISSION_SELECT = `
 // The total count comes from the stats RPC.
 export const SUBMISSIONS_PAGE_SIZE = 10;
 
-const LOAD_ERROR = "Nie udało się pobrać profilu. Sprawdź połączenie.";
-
 export interface IProfileService {
   getProfile(): Promise<ProfileDto>;
   getSubmissionsPage(offset: number): Promise<MySubmissionsPageDto>;
@@ -89,7 +88,7 @@ async function getSignedInUserId(): Promise<string> {
   const { data, error } = await supabase.auth.getSession();
   const userId = data.session?.user.id;
   if (error || !userId) {
-    throw new Error("Zaloguj się, aby zobaczyć swój profil.");
+    throw new Error(profileMessages.errors.authRequired);
   }
   return userId;
 }
@@ -103,10 +102,10 @@ async function fetchUser(userId: string): Promise<UserProfileDto> {
 
   if (error) {
     console.error("[profileService] Failed to load profile:", error.message);
-    throw new Error(LOAD_ERROR);
+    throw new Error(profileMessages.errors.loadFailed);
   }
   if (!data) {
-    throw new Error("Nie znaleziono profilu użytkownika.");
+    throw new Error(profileMessages.errors.notFound);
   }
 
   return {
@@ -127,7 +126,7 @@ async function fetchStats(): Promise<ProfileStatsDto> {
 
   if (error) {
     console.error("[profileService] Failed to load stats:", error.message);
-    throw new Error(LOAD_ERROR);
+    throw new Error(profileMessages.errors.loadFailed);
   }
 
   return {
@@ -160,7 +159,7 @@ async function fetchSubmissionsPage(
       "[profileService] Failed to load submissions:",
       error.message,
     );
-    throw new Error(LOAD_ERROR);
+    throw new Error(profileMessages.errors.loadFailed);
   }
 
   const now = new Date();
@@ -170,7 +169,7 @@ async function fetchSubmissionsPage(
     .map((row): MySubmissionDto => ({
       id: row.id,
       title: row.title,
-      storeName: row.locations?.name ?? "Nieznany sklep",
+      storeName: row.locations?.name ?? commonMessages.states.unknownStore,
       address: row.locations?.address ?? null,
       category: row.category_id,
       price: row.price,

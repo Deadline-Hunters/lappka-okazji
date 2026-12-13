@@ -2,6 +2,7 @@ import { resolveDealImageUrl } from "@/features/deals/services/dealImageService"
 import { clearLiveDealsCache } from "@/features/deals/services/dealsCache";
 import type { Database } from "@/lib/database.types";
 import { supabase } from "@/lib/supabase";
+import { adminMessages } from "@/messages";
 
 import type {
   AdminBrand,
@@ -48,36 +49,30 @@ export function mapAdminError(
 
   if (error.code === "42501") {
     if (msg.includes("cannot ban an admin")) {
-      return new Error("Nie można zablokować innego administratora.");
+      return new Error(adminMessages.errors.cannotBanAdmin);
     }
-    return new Error("Brak uprawnień administratora.");
+    return new Error(adminMessages.errors.noAdminPermission);
   }
   if (msg.includes("cannot change your own ban")) {
-    return new Error("Nie możesz zablokować własnego konta.");
+    return new Error(adminMessages.errors.cannotBanSelf);
   }
   if (error.code === "23505") {
-    return new Error("Taki wpis już istnieje w bazie.");
+    return new Error(adminMessages.errors.duplicateEntry);
   }
   if (error.code === "23503") {
     if (msg.includes("coupons_brand_id_fkey")) {
-      return new Error(
-        "Nie można usunąć marki, ponieważ ma przypisane kupony. Usuń najpierw kupony tej marki.",
-      );
+      return new Error(adminMessages.errors.brandHasCoupons);
     }
-    return new Error(
-      "Wybrany rekord nie istnieje lub jest powiązany z innymi danymi.",
-    );
+    return new Error(adminMessages.errors.foreignKeyViolation);
   }
   if (error.code === "23514" && msg.includes("coupons_check")) {
-    return new Error(
-      "Stara cena wymaga podania aktualnej ceny i musi być od niej wyższa.",
-    );
+    return new Error(adminMessages.errors.invalidOldPrice);
   }
   if (msg.includes("a reason is required when rejecting a deal")) {
-    return new Error("Podaj powód odrzucenia okazji.");
+    return new Error(adminMessages.errors.rejectReasonRequired);
   }
   if (error.code === "22023") {
-    return new Error("Nieprawidłowe dane operacji.");
+    return new Error(adminMessages.errors.invalidOperationData);
   }
 
   return new Error(fallback);
@@ -94,7 +89,7 @@ export async function listModerationDeals(
 
   if (error) {
     console.error("[adminService] listModerationDeals failed:", error.message);
-    throw mapAdminError(error, "Nie udało się pobrać kolejki zgłoszeń.");
+    throw mapAdminError(error, adminMessages.errors.loadModerationFailed);
   }
 
   return (data ?? []).map((row) => ({
@@ -139,7 +134,7 @@ export async function moderateDeal(
 
   if (error) {
     console.error("[adminService] moderateDeal failed:", error.message);
-    throw mapAdminError(error, "Nie udało się zapisać decyzji moderacji.");
+    throw mapAdminError(error, adminMessages.errors.moderateDealFailed);
   }
 
   clearLiveDealsCache();
@@ -159,7 +154,7 @@ export async function listUsers(
 
   if (error) {
     console.error("[adminService] listUsers failed:", error.message);
-    throw mapAdminError(error, "Nie udało się pobrać listy użytkowników.");
+    throw mapAdminError(error, adminMessages.errors.loadUsersFailed);
   }
 
   return (data ?? []).map((row) => ({
@@ -192,8 +187,8 @@ export async function setUserBan(
     throw mapAdminError(
       error,
       isBanned
-        ? "Nie udało się zablokować użytkownika."
-        : "Nie udało się odblokować użytkownika.",
+        ? adminMessages.errors.banUserFailed
+        : adminMessages.errors.unbanUserFailed,
     );
   }
 }
@@ -209,7 +204,7 @@ export async function setUserVerified(
 
   if (error) {
     console.error("[adminService] setUserVerified failed:", error.message);
-    throw mapAdminError(error, "Nie udało się zmienić statusu weryfikacji.");
+    throw mapAdminError(error, adminMessages.errors.toggleVerifiedFailed);
   }
 }
 
@@ -221,7 +216,7 @@ export async function listCategories(): Promise<AdminCategoryOption[]> {
 
   if (error) {
     console.error("[adminService] listCategories failed:", error.message);
-    throw new Error("Nie udało się pobrać listy kategorii.");
+    throw new Error(adminMessages.errors.loadCategoriesFailed);
   }
 
   return data ?? [];
@@ -235,7 +230,7 @@ export async function listBrands(): Promise<AdminBrand[]> {
 
   if (error) {
     console.error("[adminService] listBrands failed:", error.message);
-    throw mapAdminError(error, "Nie udało się pobrać listy marek.");
+    throw mapAdminError(error, adminMessages.errors.loadBrandsFailed);
   }
 
   return (data ?? []).map((row) => ({
@@ -262,7 +257,7 @@ export async function upsertBrand(input: UpsertBrandInput): Promise<string> {
 
   if (error) {
     console.error("[adminService] upsertBrand failed:", error.message);
-    throw mapAdminError(error, "Nie udało się zapisać marki.");
+    throw mapAdminError(error, adminMessages.errors.saveBrandFailed);
   }
 
   return data.id;
@@ -273,7 +268,7 @@ export async function deleteBrand(brandId: string): Promise<void> {
 
   if (error) {
     console.error("[adminService] deleteBrand failed:", error.message);
-    throw mapAdminError(error, "Nie udało się usunąć marki.");
+    throw mapAdminError(error, adminMessages.errors.deleteBrandFailed);
   }
 }
 
@@ -286,7 +281,7 @@ export async function listCoupons(): Promise<AdminCoupon[]> {
 
   if (error) {
     console.error("[adminService] listCoupons failed:", error.message);
-    throw mapAdminError(error, "Nie udało się pobrać listy kuponów.");
+    throw mapAdminError(error, adminMessages.errors.loadCouponsFailed);
   }
 
   return (data ?? []).map((row) => ({
@@ -332,7 +327,7 @@ export async function upsertCoupon(input: UpsertCouponInput): Promise<string> {
 
   if (error) {
     console.error("[adminService] upsertCoupon failed:", error.message);
-    throw mapAdminError(error, "Nie udało się zapisać kuponu.");
+    throw mapAdminError(error, adminMessages.errors.saveCouponFailed);
   }
 
   return data.id;
@@ -343,6 +338,6 @@ export async function deleteCoupon(couponId: string): Promise<void> {
 
   if (error) {
     console.error("[adminService] deleteCoupon failed:", error.message);
-    throw mapAdminError(error, "Nie udało się usunąć kuponu.");
+    throw mapAdminError(error, adminMessages.errors.deleteCouponFailed);
   }
 }

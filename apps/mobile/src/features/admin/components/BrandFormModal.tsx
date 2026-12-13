@@ -14,6 +14,7 @@ import { Button } from "@/components/Button";
 import { Chip } from "@/components/FilterChips";
 import { IconButton } from "@/components/IconButton";
 import { TextField } from "@/components/TextField";
+import { adminMessages, commonMessages } from "@/messages";
 import { colors, radius, spacing } from "@/theme";
 
 import { upsertBrand } from "../services/adminService";
@@ -56,15 +57,15 @@ export function BrandFormModal({ visible, brand, onClose, onSaved }: Props) {
     const trimmedBg = logoBackground.trim();
 
     if (trimmedName.length < 2 || trimmedName.length > 80) {
-      setError("Nazwa marki musi mieć od 2 do 80 znaków.");
+      setError(adminMessages.validation.brandNameLength);
       return;
     }
     if (trimmedLogo && !/^https?:\/\//i.test(trimmedLogo)) {
-      setError("Adres logo musi zaczynać się od http:// lub https://.");
+      setError(adminMessages.validation.brandLogoUrlInvalid);
       return;
     }
     if (trimmedBg && !/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(trimmedBg)) {
-      setError("Kolor tła musi być w formacie hex, np. #161B2E.");
+      setError(adminMessages.validation.brandColorInvalid);
       return;
     }
 
@@ -80,7 +81,9 @@ export function BrandFormModal({ visible, brand, onClose, onSaved }: Props) {
       onSaved(Boolean(brand));
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Nie udało się zapisać marki.",
+        err instanceof Error
+          ? err.message
+          : adminMessages.errors.saveBrandFailed,
       );
     } finally {
       setSubmitting(false);
@@ -174,7 +177,7 @@ export function BrandFormModal({ visible, brand, onClose, onSaved }: Props) {
 
             <View style={styles.actions}>
               <Button
-                label="Anuluj"
+                label={commonMessages.actions.cancel}
                 variant="secondary"
                 onPress={onClose}
                 disabled={submitting}

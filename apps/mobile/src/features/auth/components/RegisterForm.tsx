@@ -7,10 +7,10 @@ import { TextField } from "@/components/TextField";
 import { Alert } from "@/lib/alert";
 import { hasProfanity } from "@/lib/profanity";
 import { supabase } from "@/lib/supabase";
+import { authMessages } from "@/messages";
 
 import { authStyles } from "../authStyles";
 import { authErrorMessage } from "../authErrors";
-import { authTexts } from "../authTexts";
 import { isValidAge, isValidEmail, isValidPassword } from "../validation";
 
 export function RegisterForm({
@@ -35,55 +35,61 @@ export function RegisterForm({
 
     if (!trimmedFirstName || trimmedFirstName.length > 60) {
       Alert.alert(
-        authTexts.alertTitles.checkData,
-        authTexts.validation.firstName,
+        authMessages.dialogs.checkData,
+        authMessages.validation.firstName,
       );
       return;
     }
     if (hasProfanity(trimmedFirstName)) {
       Alert.alert(
-        authTexts.alertTitles.checkData,
-        authTexts.validation.firstNameProfanity,
+        authMessages.dialogs.checkData,
+        authMessages.validation.firstNameProfanity,
       );
       return;
     }
     if (!trimmedLastName || trimmedLastName.length > 60) {
       Alert.alert(
-        authTexts.alertTitles.checkData,
-        authTexts.validation.lastName,
+        authMessages.dialogs.checkData,
+        authMessages.validation.lastName,
       );
       return;
     }
     if (hasProfanity(trimmedLastName)) {
       Alert.alert(
-        authTexts.alertTitles.checkData,
-        authTexts.validation.lastNameProfanity,
+        authMessages.dialogs.checkData,
+        authMessages.validation.lastNameProfanity,
       );
       return;
     }
     if (!isValidAge(age)) {
-      Alert.alert(authTexts.alertTitles.checkData, authTexts.validation.age);
+      Alert.alert(authMessages.dialogs.checkData, authMessages.validation.age);
       return;
     }
     if (!isValidEmail(email)) {
-      Alert.alert(authTexts.alertTitles.checkData, authTexts.validation.email);
+      Alert.alert(
+        authMessages.dialogs.checkData,
+        authMessages.validation.email,
+      );
       return;
     }
     if (!termsAccepted) {
-      Alert.alert(authTexts.alertTitles.checkData, authTexts.validation.terms);
+      Alert.alert(
+        authMessages.dialogs.checkData,
+        authMessages.validation.terms,
+      );
       return;
     }
     if (!isValidPassword(password)) {
       Alert.alert(
-        authTexts.alertTitles.checkData,
-        authTexts.validation.password,
+        authMessages.dialogs.checkData,
+        authMessages.validation.password,
       );
       return;
     }
     if (password !== confirmPassword) {
       Alert.alert(
-        authTexts.alertTitles.checkData,
-        authTexts.validation.passwordsMismatch,
+        authMessages.dialogs.checkData,
+        authMessages.validation.passwordsMismatch,
       );
       return;
     }
@@ -111,13 +117,13 @@ export function RegisterForm({
       }
 
       Alert.alert(
-        authTexts.alertTitles.checkEmail,
-        authTexts.notices.registrationConfirmation,
+        authMessages.dialogs.checkEmail,
+        authMessages.info.registrationConfirmation,
       );
       onRegistered(email.trim());
     } catch (error) {
       Alert.alert(
-        authTexts.alertTitles.registrationFailed,
+        authMessages.dialogs.registrationFailed,
         authErrorMessage(error),
       );
     } finally {
@@ -129,7 +135,7 @@ export function RegisterForm({
   return (
     <Card elevation="sm" bordered={false} style={authStyles.formCard}>
       <TextField
-        label={authTexts.fields.firstName}
+        label={authMessages.fields.firstName}
         autoCapitalize="words"
         autoComplete="given-name"
         maxLength={60}
@@ -137,7 +143,7 @@ export function RegisterForm({
         onChangeText={setFirstName}
       />
       <TextField
-        label={authTexts.fields.lastName}
+        label={authMessages.fields.lastName}
         autoCapitalize="words"
         autoComplete="family-name"
         maxLength={60}
@@ -145,16 +151,16 @@ export function RegisterForm({
         onChangeText={setLastName}
       />
       <TextField
-        label={authTexts.fields.age}
+        label={authMessages.fields.age}
         keyboardType="number-pad"
         maxLength={3}
         value={age}
         onChangeText={setAge}
       />
       <TextField
-        label={authTexts.fields.email}
+        label={authMessages.fields.email}
         icon="at-outline"
-        placeholder={authTexts.fields.emailPlaceholder}
+        placeholder={authMessages.fields.emailPlaceholder}
         keyboardType="email-address"
         autoCapitalize="none"
         autoComplete="email"
@@ -162,9 +168,9 @@ export function RegisterForm({
         onChangeText={setEmail}
       />
       <TextField
-        label={authTexts.fields.password}
+        label={authMessages.fields.password}
         icon="lock-closed-outline"
-        placeholder={authTexts.fields.passwordPlaceholder}
+        placeholder={authMessages.fields.passwordPlaceholder}
         secureTextEntry
         autoCapitalize="none"
         autoComplete="new-password"
@@ -172,9 +178,9 @@ export function RegisterForm({
         onChangeText={setPassword}
       />
       <TextField
-        label={authTexts.fields.confirmPassword}
+        label={authMessages.fields.confirmPassword}
         icon="lock-closed-outline"
-        placeholder={authTexts.fields.passwordPlaceholder}
+        placeholder={authMessages.fields.passwordPlaceholder}
         secureTextEntry
         autoCapitalize="none"
         autoComplete="new-password"
@@ -193,7 +199,7 @@ export function RegisterForm({
       />
 
       <Button
-        label={authTexts.actions.register}
+        label={authMessages.actions.register}
         icon="arrow-forward"
         iconPosition="end"
         size="lg"

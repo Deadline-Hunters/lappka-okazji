@@ -5,10 +5,10 @@ import { Card } from "@/components/Card";
 import { TextField } from "@/components/TextField";
 import { supabase } from "@/lib/supabase";
 import { Alert } from "@/lib/alert";
+import { authMessages } from "@/messages";
 
 import { authErrorMessage } from "../authErrors";
 import { authStyles } from "../authStyles";
-import { authTexts } from "../authTexts";
 import { isValidEmail } from "../validation";
 
 export function ConfirmEmailForm({
@@ -42,8 +42,8 @@ export function ConfirmEmailForm({
   async function confirmEmail() {
     if (!isValidEmail(email) || !/^\d{6}$/.test(code)) {
       Alert.alert(
-        authTexts.alertTitles.checkData,
-        authTexts.validation.emailAndCode,
+        authMessages.dialogs.checkData,
+        authMessages.validation.emailAndCode,
       );
       return;
     }
@@ -57,14 +57,17 @@ export function ConfirmEmailForm({
         });
         if (error) throw error;
       } catch (error) {
-        showError(authTexts.alertTitles.confirmEmailFailed, error);
+        showError(authMessages.dialogs.confirmEmailFailed, error);
       }
     });
   }
 
   async function resendCode() {
     if (!isValidEmail(email)) {
-      Alert.alert(authTexts.alertTitles.checkData, authTexts.validation.email);
+      Alert.alert(
+        authMessages.dialogs.checkData,
+        authMessages.validation.email,
+      );
       return;
     }
 
@@ -76,11 +79,11 @@ export function ConfirmEmailForm({
         });
         if (error) throw error;
         Alert.alert(
-          authTexts.alertTitles.checkEmail,
-          authTexts.notices.confirmationCodeSent,
+          authMessages.dialogs.checkEmail,
+          authMessages.info.confirmationCodeSent,
         );
       } catch (error) {
-        showError(authTexts.alertTitles.sendCodeFailed, error);
+        showError(authMessages.dialogs.sendCodeFailed, error);
       }
     });
   }
@@ -88,9 +91,9 @@ export function ConfirmEmailForm({
   return (
     <Card elevation="sm" bordered={false} style={authStyles.formCard}>
       <TextField
-        label={authTexts.fields.email}
+        label={authMessages.fields.email}
         icon="at-outline"
-        placeholder={authTexts.fields.emailPlaceholder}
+        placeholder={authMessages.fields.emailPlaceholder}
         keyboardType="email-address"
         autoCapitalize="none"
         autoComplete="email"
@@ -98,7 +101,7 @@ export function ConfirmEmailForm({
         onChangeText={setEmail}
       />
       <TextField
-        label={authTexts.fields.confirmationCode}
+        label={authMessages.fields.confirmationCode}
         icon="key-outline"
         keyboardType="number-pad"
         maxLength={6}
@@ -106,20 +109,20 @@ export function ConfirmEmailForm({
         onChangeText={setCode}
       />
       <Button
-        label={authTexts.actions.confirmEmail}
+        label={authMessages.actions.confirmEmail}
         onPress={confirmEmail}
         loading={isLoading}
         size="lg"
         style={authStyles.submitButton}
       />
       <Button
-        label={authTexts.actions.resendCode}
+        label={authMessages.actions.resendCode}
         variant="surface"
         onPress={resendCode}
         disabled={isLoading}
       />
       <Button
-        label={authTexts.actions.backToLogin}
+        label={authMessages.actions.backToLogin}
         variant="surface"
         onPress={onBack}
         disabled={isLoading}

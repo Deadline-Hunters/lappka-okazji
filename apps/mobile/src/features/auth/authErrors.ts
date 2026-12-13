@@ -1,29 +1,28 @@
 import { isAuthApiError } from "@supabase/supabase-js";
 
 import { isProfanityError } from "@/lib/profanity";
-
-import { authTexts } from "./authTexts";
+import { authMessages } from "@/messages";
 
 export function authErrorMessage(error: unknown): string {
   if (isAuthApiError(error)) {
     switch (error.code) {
       case "invalid_credentials":
-        return authTexts.errors.invalidCredentials;
+        return authMessages.errors.invalidCredentials;
       case "email_not_confirmed":
-        return authTexts.errors.emailNotConfirmed;
+        return authMessages.errors.emailNotConfirmed;
       case "user_already_exists":
       case "email_exists":
-        return authTexts.errors.emailExists;
+        return authMessages.errors.emailExists;
       case "weak_password":
-        return authTexts.errors.weakPassword;
+        return authMessages.errors.weakPassword;
       case "email_address_invalid":
-        return authTexts.errors.invalidEmail;
+        return authMessages.errors.invalidEmail;
       case "otp_expired":
       case "otp_disabled":
-        return authTexts.errors.invalidCode;
+        return authMessages.errors.invalidCode;
       case "over_email_send_rate_limit":
       case "over_request_rate_limit":
-        return authTexts.errors.rateLimit;
+        return authMessages.errors.rateLimit;
     }
   }
 
@@ -34,13 +33,13 @@ export function authErrorMessage(error: unknown): string {
         error.message,
       ))
   ) {
-    return authTexts.errors.network;
+    return authMessages.errors.network;
   }
 
   if (error instanceof Error && isProfanityError(error.message)) {
-    return authTexts.errors.profanity;
+    return authMessages.errors.profanity;
   }
 
   console.error("Authentication request failed", error);
-  return authTexts.errors.unknown;
+  return authMessages.errors.unknown;
 }

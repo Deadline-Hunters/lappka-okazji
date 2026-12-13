@@ -10,6 +10,7 @@ import { FilterChips, type ChipOption } from "@/components/FilterChips";
 import { LoadingState } from "@/components/LoadingState";
 import { SearchBar } from "@/components/SearchBar";
 import { queryInvalidations, queryKeys } from "@/lib/query-cache";
+import { adminMessages, commonMessages } from "@/messages";
 import { colors, radius, spacing } from "@/theme";
 
 import {
@@ -71,11 +72,13 @@ export function UsersSection({ currentUserId, onToast }: Props) {
     setBusyUserId(user.id);
     try {
       await setUserBan(user.id, false);
-      onToast(`Odblokowano @${user.username}`);
+      onToast(adminMessages.info.userUnbanned(user.username));
       await queryInvalidations.userBanChanged(queryClient);
     } catch (err) {
       onToast(
-        err instanceof Error ? err.message : "Nie udało się odblokować konta.",
+        err instanceof Error
+          ? err.message
+          : adminMessages.errors.unbanAccountFallback,
       );
     } finally {
       setBusyUserId(null);
@@ -88,12 +91,14 @@ export function UsersSection({ currentUserId, onToast }: Props) {
     setBanError(null);
     try {
       await setUserBan(banTarget.id, true, reason);
-      onToast(`Zablokowano @${banTarget.username}`);
+      onToast(adminMessages.info.userBanned(banTarget.username));
       setBanTarget(null);
       await queryInvalidations.userBanChanged(queryClient);
     } catch (err) {
       setBanError(
-        err instanceof Error ? err.message : "Nie udało się zablokować konta.",
+        err instanceof Error
+          ? err.message
+          : adminMessages.errors.banAccountFallback,
       );
     } finally {
       setBanSubmitting(false);
@@ -106,15 +111,15 @@ export function UsersSection({ currentUserId, onToast }: Props) {
       await setUserVerified(user.id, !user.isVerified);
       onToast(
         !user.isVerified
-          ? `Zweryfikowano @${user.username}`
-          : `Cofnięto weryfikację @${user.username}`,
+          ? adminMessages.info.userVerified(user.username)
+          : adminMessages.info.userUnverified(user.username),
       );
       await queryInvalidations.userVerified(queryClient);
     } catch (err) {
       onToast(
         err instanceof Error
           ? err.message
-          : "Nie udało się zmienić weryfikacji.",
+          : adminMessages.errors.toggleVerifiedFallback,
       );
     } finally {
       setBusyUserId(null);
@@ -136,22 +141,22 @@ export function UsersSection({ currentUserId, onToast }: Props) {
       />
 
       {isLoading ? (
-        <LoadingState message="Ładowanie użytkowników..." />
+        <LoadingState message={adminMessages.states.loadingUsers} />
       ) : error ? (
         <EmptyState
           card
           tone="danger"
           icon="alert-circle-outline"
-          title="Błąd ładowania użytkowników"
+          title={adminMessages.errors.loadUsersTitle}
           message={error}
-          action={{ label: "Spróbuj ponownie", onPress: loadUsers }}
+          action={{ label: commonMessages.actions.retry, onPress: loadUsers }}
         />
       ) : users.length === 0 ? (
         <EmptyState
           card
           icon="people-outline"
-          title="Brak pasujących kont"
-          message="Zmień wyszukiwanie lub filtr, aby zobaczyć inne profile."
+          title={adminMessages.states.emptyUsersTitle}
+          message={adminMessages.states.emptyUsersMessage}
         />
       ) : (
         <View style={styles.list}>
@@ -244,7 +249,7 @@ export function UsersSection({ currentUserId, onToast }: Props) {
         title="Zablokuj użytkownika"
         subtitle={
           banTarget
-            ? `Konto @${banTarget.username} nie będzie mogło dodawać okazji, głosować ani zgłaszać ofert.`
+            ? adminMessages.dialogs.banUserSubtitle(banTarget.username)
             : undefined
         }
         placeholder="Powód blokady"
