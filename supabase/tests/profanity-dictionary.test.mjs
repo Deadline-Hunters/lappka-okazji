@@ -7,7 +7,7 @@ const migrationUrl = new URL(
   import.meta.url,
 );
 const mobileUrl = new URL(
-  "../../apps/mobile/src/features/deals/validation/profanity.ts",
+  "../../apps/mobile/src/lib/profanity.ts",
   import.meta.url,
 );
 

@@ -1,5 +1,6 @@
 import { isAuthApiError } from "@supabase/supabase-js";
 
+import { isProfanityError } from "@/lib/profanity";
 import { authMessages } from "@/messages";
 
 export function authErrorMessage(error: unknown): string {
@@ -33,6 +34,10 @@ export function authErrorMessage(error: unknown): string {
       ))
   ) {
     return authMessages.errors.network;
+  }
+
+  if (error instanceof Error && isProfanityError(error.message)) {
+    return authMessages.errors.profanity;
   }
 
   console.error("Authentication request failed", error);

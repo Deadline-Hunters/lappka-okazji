@@ -1,8 +1,8 @@
 import type { LatLng } from "@/lib/geo";
+import { hasProfanity } from "@/lib/profanity";
 import { dealsMessages } from "@/messages";
 
 import type { DealCategory } from "../types";
-import { hasProfanity } from "./profanity";
 
 export type ExpirationType = "today" | "tomorrow" | "custom" | "none";
 export type OfferValueMode = "price" | "discount";
