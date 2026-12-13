@@ -40,13 +40,3 @@ export const COUPON_FILTERS: { id: CouponFilter; label: string }[] = [
   { id: "code", label: "Z kodem" },
   { id: "qr", label: "Z kodem QR" },
 ];
-
-const ENDING_SOON_DAYS = 7;
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-export function isEndingSoon(coupon: Coupon, now = Date.now()) {
-  if (!coupon.validUntil) return false;
-
-  const timeLeft = new Date(coupon.validUntil).getTime() - now;
-  return timeLeft >= 0 && timeLeft <= ENDING_SOON_DAYS * DAY_MS;
-}
