@@ -282,6 +282,7 @@ test("submitDeal price mode trims fields, preserves price 0 (Gratis), uploads im
     p_location_latitude: 50.07,
     p_location_longitude: 19.95,
     p_description: undefined,
+    p_apply_to_all_stores: undefined,
     p_image_url: "user-42/123_abc.jpg",
   });
 
@@ -292,6 +293,9 @@ test("submitDeal price mode trims fields, preserves price 0 (Gratis), uploads im
     description: undefined,
     storeName: "Piekarnia",
     address: "",
+    locationId: undefined,
+    brandId: undefined,
+    brandName: undefined,
     category: "kawa",
     location: { latitude: 50.07, longitude: 19.95 },
     price: 0,
