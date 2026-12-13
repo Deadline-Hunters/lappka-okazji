@@ -142,3 +142,57 @@ test("does not call deleteImage when submission has no imageUri and insertDeal f
   await assert.rejects(executeDealSubmission(deps), /mapped:54000:rate limit/);
   assert.deepEqual(calls, ["prepare", "insert:error"]);
 });
+
+test("succeeds with imageUri: uploads image, inserts deal, notifies listener, and never deletes image", async () => {
+  const persistedPayloads = [];
+  const { calls, deps } = makeDeps({
+    onPersisted: (payload) => {
+      calls.push(`persisted:${payload.dealId}`);
+      persistedPayloads.push(payload);
+    },
+  });
+
+  const result = await executeDealSubmission(deps);
+  assert.deepEqual(result, {
+    dealId: "deal-123",
+    imageUrl: "https://cdn.example/user-1/photo.jpg",
+  });
+  assert.deepEqual(calls, [
+    "prepare",
+    "upload:file:///photo.jpg",
+    "insert:user-1/photo.jpg",
+    "persisted:deal-123",
+  ]);
+  assert.deepEqual(persistedPayloads, [
+    {
+      dealId: "deal-123",
+      publicImageUrl: "https://cdn.example/user-1/photo.jpg",
+      prepared: { title: "Kawa" },
+    },
+  ]);
+});
+
+test("succeeds without imageUri: skips upload, passes undefined imagePath, and returns undefined imageUrl", async () => {
+  const persistedPayloads = [];
+  const { calls, deps } = makeDeps({
+    imageUri: null,
+    onPersisted: (payload) => {
+      calls.push(`persisted:${payload.dealId}`);
+      persistedPayloads.push(payload);
+    },
+  });
+
+  const result = await executeDealSubmission(deps);
+  assert.deepEqual(result, {
+    dealId: "deal-123",
+    imageUrl: undefined,
+  });
+  assert.deepEqual(calls, ["prepare", "insert:none", "persisted:deal-123"]);
+  assert.deepEqual(persistedPayloads, [
+    {
+      dealId: "deal-123",
+      publicImageUrl: undefined,
+      prepared: { title: "Kawa" },
+    },
+  ]);
+});
