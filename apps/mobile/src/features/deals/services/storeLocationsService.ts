@@ -26,6 +26,8 @@ export async function getNearbyStores(
 
   if (error) throw error;
 
+  // The generated RPC types cannot express it, but `brand_id`/`brand_name` are
+  // NULL in the database for standalone stores.
   return data.map((item) => ({
     id: item.id,
     name: item.name,

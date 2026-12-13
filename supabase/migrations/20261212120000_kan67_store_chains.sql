@@ -27,21 +27,61 @@ comment on column public.deals.brand_id is
   'Optional store-chain brand. Non-null means the deal applies to the whole chain; NULL means a normal single-store deal.';
 
 comment on table public.deals is
-  'User-reported deals. A chain-wide deal has brand_id set, keeps its reporting location_id, and is stored once instead of once per branch.';
-
--- A deal may exist without a single store, but a chain-wide deal must always
--- remember where it was reported.
-alter table public.deals
-  alter column location_id drop not null;
+  'User-reported deals. A chain-wide deal has brand_id set and is stored once at its reporting store instead of once per branch.';
 
 comment on column public.deals.location_id is
-  'Optional reporting/source location. Chain-wide deals keep the store where the deal was reported; NULL means no single store is associated.';
+  'Store where the deal was reported. Always set; a chain-wide deal is expanded to its other branches at read time.';
 
-alter table public.deals
-  add constraint deals_brand_requires_location
-  check (brand_id is null or location_id is not null);
+-- clients never set deals.brand_id (no column grant), so the chain scope is
+-- fixed at creation; the RPC derives it from the reporting store.
+create index deals_brand_id_idx
+  on public.deals using btree (brand_id)
+  where brand_id is not null;
 
-create index deals_brand_id_idx on public.deals using btree (brand_id);
+-- A chain-wide deal must be reported at a store of the same chain. submit_deal
+-- derives the brand from the store, but service-role and admin writes can still
+-- set both columns directly, so the invariant is enforced on the row as well.
+-- Moving a store to another chain does not rewrite its existing chain deals;
+-- they keep their scope and stay reported at the old store.
+create function public.validate_deal_brand_scope()
+  returns trigger
+  language plpgsql
+  set search_path to ''
+  as $function$
+declare
+  v_store_brand uuid;
+begin
+  if new.brand_id is null then
+    return new;
+  end if;
+
+  select l.brand_id
+  into v_store_brand
+  from public.locations l
+  where l.id = new.location_id;
+
+  -- A missing location is reported by the location_id foreign key.
+  if not found then
+    return new;
+  end if;
+
+  if v_store_brand is distinct from new.brand_id then
+    raise exception 'a chain-wide deal must be reported at a store of the same chain'
+      using errcode = '23514';
+  end if;
+
+  return new;
+end;
+$function$;
+
+comment on function public.validate_deal_brand_scope() is
+  'Rejects a deal whose brand_id does not match the brand of its reporting location.';
+
+revoke all on function public.validate_deal_brand_scope() from public;
+
+create trigger deals_validate_brand_scope
+  before insert or update of brand_id, location_id on public.deals
+  for each row execute function public.validate_deal_brand_scope();
 
 -- 2. Moderation guard: changing chain scope is a material change ------------
 
@@ -284,27 +324,41 @@ begin
       using errcode = '54000';
   end if;
 
+  -- A chain-wide deal reaches every branch at once, so it gets a tighter cap
+  -- than single-store submissions on top of the hourly limit above.
+  if coalesce(p_apply_to_all_stores, false) and (
+    select count(*)
+    from public.deals d
+    where d.created_by = v_user
+      and d.brand_id is not null
+      and d.created_at > now() - interval '24 hours'
+  ) >= 3 then
+    raise exception 'too many chain-wide submissions, try again later'
+      using errcode = '54000';
+  end if;
+
   if coalesce(p_apply_to_all_stores, false) and v_location_id is null then
     raise exception 'p_apply_to_all_stores requires p_location_id'
       using errcode = '22023';
   end if;
 
   if v_location_id is not null then
-    perform 1 from public.locations l where l.id = v_location_id;
+    select l.brand_id
+    into v_brand_id
+    from public.locations l
+    where l.id = v_location_id;
+
     if not found then
       raise exception 'unknown location' using errcode = '23503';
     end if;
 
     if coalesce(p_apply_to_all_stores, false) then
-      select l.brand_id
-      into v_brand_id
-      from public.locations l
-      where l.id = v_location_id;
-
       if v_brand_id is null then
         raise exception 'selected location is not part of a store chain'
           using errcode = '22023';
       end if;
+    else
+      v_brand_id := null;
     end if;
   else
     if v_location_name is null
@@ -386,7 +440,7 @@ comment on function public.submit_deal(
   text, text, timestamp with time zone, numeric, uuid, text, text,
   double precision, double precision, text, numeric, text, text, text, boolean
 ) is
-  'Creates one deal. With p_apply_to_all_stores = true the brand is derived from the selected store, so the single row applies to the whole chain; callers never send a brand id.';
+  'Creates one deal. With p_apply_to_all_stores = true the brand is derived from the selected store, so the single row applies to the whole chain; callers never send a brand id. Chain-wide submissions are additionally capped at 3 per user per 24 hours.';
 
 revoke all on function public.submit_deal(
   text, text, timestamp with time zone, numeric, uuid, text, text,
@@ -402,12 +456,18 @@ grant execute on function public.submit_deal(
 --
 -- The radius is still applied to the branch that will be displayed, so a chain
 -- deal can appear near the user even when its reporting store is farther away.
--- The OR join expands one stored deal row into one row per matching branch.
--- Keep the radius predicate on `locations` (the first join): moving it into the
--- OR would stop the GiST index on locations.location from being used.
+-- The OR join expands one stored deal row to one row per matching branch and the
+-- planner turns it into a BitmapOr over deals_location_id_idx and
+-- deals_brand_id_idx (verified with EXPLAIN on 5000 stores and a 500-branch
+-- chain; an explicit UNION ALL of the two cases was slower because it re-joined
+-- every row by primary key). Keep the radius predicate on `locations` so the
+-- GiST index on locations.location is still used; moving it inside the OR would
+-- lose that index.
 --
--- brand_id/brand_name describe the deal's chain scope (`deals.brand_id`), not
--- the store's brand. A normal deal at a chain store therefore stays unlabelled.
+-- deal_brand_id/deal_brand_name describe the deal's chain scope (`deals.brand_id`),
+-- not the store's brand; the different names also keep them distinct from the
+-- store's `brand_id`/`brand_name` in `locations_near`. A normal deal at a chain
+-- store therefore stays unlabelled.
 
 drop function if exists public.deals_near(
   double precision, double precision, integer, boolean, integer
@@ -439,8 +499,8 @@ create function public.deals_near (
     address        text,
     latitude       double precision,
     longitude      double precision,
-    brand_id       uuid,
-    brand_name     text,
+    deal_brand_id   uuid,
+    deal_brand_name text,
     category_id    text,
     category_label text,
     emoji          text,
@@ -506,7 +566,7 @@ $function$;
 comment on function public.deals_near(
   double precision, double precision, integer, boolean, integer
 ) is
-  'Visible deals near a point. A chain-wide deal yields one row per branch in range; location_id/location_name/address/latitude/longitude identify the displayed branch. brand_id/brand_name are the deal chain scope, NULL for normal deals.';
+  'Visible deals near a point. A chain-wide deal yields one row per branch in range; location_id/location_name/address/latitude/longitude identify the displayed branch. deal_brand_id/deal_brand_name are the deal chain scope, NULL for normal deals.';
 
 revoke all on function public.deals_near(
   double precision, double precision, integer, boolean, integer
@@ -518,10 +578,10 @@ grant execute on function public.deals_near(
 
 -- 6. deals_in_bounds(): return a chain deal at every branch in the viewport ---
 --
--- Same expansion as deals_near. The in-bounds `locs` CTE stays the source of
--- candidate branches, so only branches currently on screen are returned. The
--- row limit counts branch rows, not distinct deals: one chain deal can consume
--- several of the 300 pins.
+-- Same OR expansion as deals_near (see the planner note there). The in-bounds
+-- `locs` CTE stays the source of candidate branches, so only branches currently
+-- on screen are returned. The row limit counts branch rows, not distinct deals:
+-- one chain deal can consume several of the 300 pins.
 
 drop function if exists public.deals_in_bounds(
   double precision, double precision, double precision, double precision,
@@ -556,8 +616,8 @@ create function public.deals_in_bounds (
     address        text,
     latitude       double precision,
     longitude      double precision,
-    brand_id       uuid,
-    brand_name     text,
+    deal_brand_id   uuid,
+    deal_brand_name text,
     category_id    text,
     category_label text,
     emoji          text,
@@ -649,7 +709,7 @@ comment on function public.deals_in_bounds(
   double precision, double precision, double precision, double precision,
   integer, double precision, double precision
 ) is
-  'Visible deals inside a map viewport. A chain-wide deal yields one row per branch in the box; location_id/location_name/address/latitude/longitude identify the displayed branch. brand_id/brand_name are the deal chain scope, NULL for normal deals. The limit counts branch rows.';
+  'Visible deals inside a map viewport. A chain-wide deal yields one row per branch in the box; location_id/location_name/address/latitude/longitude identify the displayed branch. deal_brand_id/deal_brand_name are the deal chain scope, NULL for normal deals. The limit counts branch rows.';
 
 revoke all on function public.deals_in_bounds(
   double precision, double precision, double precision, double precision,

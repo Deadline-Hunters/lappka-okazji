@@ -56,6 +56,9 @@ function mapSubmissionErrorMessage(code?: string, rawMessage?: string): string {
   ) {
     return "Nie można dodać oferty do całej sieci dla wybranego sklepu. Wybierz sklep należący do sieci.";
   }
+  if (msg.includes("too many chain-wide submissions")) {
+    return "Dodano zbyt wiele ofert sieciowych. Spróbuj ponownie później.";
+  }
   if (code === "54000" || msg.includes("too many submissions")) {
     return "Dodano zbyt wiele okazji w krótkim czasie. Spróbuj ponownie później.";
   }

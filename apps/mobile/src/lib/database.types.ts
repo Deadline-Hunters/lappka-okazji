@@ -249,7 +249,7 @@ export type Database = {
           discount_label: string | null;
           id: string;
           image_url: string | null;
-          location_id: string | null;
+          location_id: string;
           moderated_at: string | null;
           moderated_by: string | null;
           moderation_status: Database["public"]["Enums"]["moderation_status"];
@@ -273,7 +273,7 @@ export type Database = {
           discount_label?: string | null;
           id?: string;
           image_url?: string | null;
-          location_id?: string | null;
+          location_id: string;
           moderated_at?: string | null;
           moderated_by?: string | null;
           moderation_status?: Database["public"]["Enums"]["moderation_status"];
@@ -296,7 +296,7 @@ export type Database = {
           discount_label?: string | null;
           id?: string;
           image_url?: string | null;
-          location_id?: string | null;
+          location_id?: string;
           moderated_at?: string | null;
           moderated_by?: string | null;
           moderation_status?: Database["public"]["Enums"]["moderation_status"];
@@ -563,13 +563,13 @@ export type Database = {
         };
         Returns: {
           address: string;
-          brand_id: string;
-          brand_name: string;
           category_id: string;
           category_label: string;
           confirmations: number;
           coupon_code: string;
           created_at: string;
+          deal_brand_id: string;
+          deal_brand_name: string;
           denials: number;
           description: string;
           discount_label: string;
@@ -598,13 +598,13 @@ export type Database = {
         };
         Returns: {
           address: string;
-          brand_id: string;
-          brand_name: string;
           category_id: string;
           category_label: string;
           confirmations: number;
           coupon_code: string;
           created_at: string;
+          deal_brand_id: string;
+          deal_brand_name: string;
           denials: number;
           description: string;
           discount_label: string;

@@ -1,4 +1,5 @@
--- KAN-60: deals_in_bounds filters, limit, ordering and index use.
+-- KAN-60/67/68: deals_in_bounds filters, limit, ordering and index use, plus
+-- the store-chain storage rules and branch expansion.
 -- Run against the local database with:
 -- docker exec -i supabase_db_lappkaOkazji psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/deals_in_bounds.sql
 -- Test data is rolled back.
@@ -144,8 +145,8 @@ BEGIN
   SELECT count(*) INTO total
   FROM public.deals_in_bounds(49.999, -30.001, 50.003, -29.999, 300, 50.0, -30.0)
   WHERE id = 'd6100000-0000-4000-8000-000000000010'
-    AND brand_id = 'd6300000-0000-4000-8000-000000000001'
-    AND brand_name = 'KAN-68 chain';
+    AND deal_brand_id = 'd6300000-0000-4000-8000-000000000001'
+    AND deal_brand_name = 'KAN-68 chain';
   IF total <> 2 THEN
     RAISE EXCEPTION 'Both chain rows should carry the chain scope, got %', total;
   END IF;
@@ -161,7 +162,7 @@ BEGIN
   SELECT count(*) INTO total
   FROM public.deals_in_bounds(49.999, -30.001, 50.003, -29.999, 300, 50.0, -30.0)
   WHERE id = 'd6100000-0000-4000-8000-000000000011'
-    AND brand_id IS NULL AND brand_name IS NULL;
+    AND deal_brand_id IS NULL AND deal_brand_name IS NULL;
   IF total <> 1 THEN
     RAISE EXCEPTION 'Normal deal must not be labelled as chain-wide, got %', total;
   END IF;
@@ -177,6 +178,35 @@ BEGIN
     RAISE EXCEPTION 'deals_near should expand to both branches, got %', ids;
   END IF;
 
+  -- A normal deal at a chain store is returned once and stays unlabelled.
+  SELECT count(*) INTO total
+  FROM public.deals_near(50.0, -30.0, 2000, false, 300)
+  WHERE id = 'd6100000-0000-4000-8000-000000000011'
+    AND deal_brand_id IS NULL AND deal_brand_name IS NULL;
+  IF total <> 1 THEN
+    RAISE EXCEPTION 'deals_near normal deal should appear once unlabelled, got %', total;
+  END IF;
+
+  -- KAN-67: the branch that is displayed decides visibility, so a chain deal
+  -- still appears when only another branch is inside the box/radius.
+  SELECT array_agg(location_id ORDER BY location_id) INTO ids
+  FROM public.deals_in_bounds(50.0005, -30.0015, 50.0015, -29.9995, 300, 50.001, -30.001)
+  WHERE id = 'd6100000-0000-4000-8000-000000000010';
+  IF ids IS DISTINCT FROM ARRAY[
+    'd6000000-0000-4000-8000-000000000011'
+  ]::uuid[] THEN
+    RAISE EXCEPTION 'Chain deal should appear at the branch inside the box, got %', ids;
+  END IF;
+
+  SELECT array_agg(location_id ORDER BY location_id) INTO ids
+  FROM public.deals_near(50.001, -30.001, 100, false, 300)
+  WHERE id = 'd6100000-0000-4000-8000-000000000010';
+  IF ids IS DISTINCT FROM ARRAY[
+    'd6000000-0000-4000-8000-000000000011'
+  ]::uuid[] THEN
+    RAISE EXCEPTION 'deals_near should apply the radius to the displayed branch, got %', ids;
+  END IF;
+
   -- The bounding box predicate uses the GiST index on locations.location.
   plan := '';
   FOR line IN EXECUTE $q$
@@ -189,6 +219,185 @@ BEGIN
   IF plan NOT LIKE '%locations_location_idx%' THEN
     RAISE EXCEPTION 'Bounding box query does not use locations_location_idx: %', plan;
   END IF;
+
+  -- The OR expansion is index-backed: deals by reporting store and by brand.
+  plan := '';
+  FOR line IN EXECUTE $q$
+    EXPLAIN (FORMAT TEXT)
+    SELECT l.id
+    FROM public.locations l
+    JOIN public.deals d ON (
+      l.id = d.location_id
+      OR (d.brand_id IS NOT NULL AND l.brand_id = d.brand_id)
+    )
+    WHERE l.location && st_makeenvelope(21.999, 49.999, 22.003, 50.003, 4326)::geography
+  $q$ LOOP
+    plan := plan || line || E'\n';
+  END LOOP;
+  IF plan NOT LIKE '%deals_location_id_idx%'
+    OR plan NOT LIKE '%deals_brand_id_idx%' THEN
+    RAISE EXCEPTION 'Chain expansion does not use both deal indexes: %', plan;
+  END IF;
+END
+$test$;
+
+-- KAN-67: chain scope on stores and deals.
+DO $test$
+DECLARE
+  v_chain_brand         uuid := 'd6300000-0000-4000-8000-000000000001';
+  v_chain_deal          uuid := 'd6100000-0000-4000-8000-000000000010';
+  v_chain_branch        uuid := 'd6000000-0000-4000-8000-000000000010';
+  v_standalone_location uuid := 'd6000000-0000-4000-8000-000000000001';
+  v_names   text[];
+  v_count   integer;
+  v_id      uuid;
+  v_brand   uuid;
+  v_store   uuid;
+  v_status  text;
+BEGIN
+  -- locations_near exposes the chain of each store.
+  SELECT array_agg(brand_name ORDER BY id) INTO v_names
+  FROM public.locations_near(50.0, -30.0, 2000, 10);
+  IF v_names IS DISTINCT FROM ARRAY[
+    'KAN-68 chain',
+    'KAN-68 chain'
+  ]::text[] THEN
+    RAISE EXCEPTION 'locations_near should return the chain name, got %', v_names;
+  END IF;
+
+  SELECT count(*) INTO v_count
+  FROM public.locations_near(50.0, -30.0, 2000, 10)
+  WHERE brand_id = v_chain_brand;
+  IF v_count <> 2 THEN
+    RAISE EXCEPTION 'locations_near should return the chain id, got %', v_count;
+  END IF;
+
+  SELECT count(*) INTO v_count
+  FROM public.locations_near(50.0, 22.0, 2000, 10)
+  WHERE brand_id IS NULL AND brand_name IS NULL;
+  IF v_count <> 3 THEN
+    RAISE EXCEPTION 'standalone stores must have no chain, got %', v_count;
+  END IF;
+
+  -- A chain-wide deal must be reported at a store of the same chain.
+  BEGIN
+    INSERT INTO public.deals (location_id, brand_id, category_id, title, moderation_status)
+    VALUES (v_standalone_location, v_chain_brand, 'kawa', 'KAN-67 mismatched brand', 'approved');
+    RAISE EXCEPTION 'a chain deal at a store of another chain must fail';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+
+  -- submit_deal derives the chain from the selected store (seeded user without
+  -- any chain-wide deals).
+  PERFORM set_config('request.jwt.claims',
+    '{"sub":"11111111-1111-1111-1111-111111111113"}', true);
+
+  v_id := public.submit_deal(
+    p_category_id => 'kawa',
+    p_title => 'KAN-67 chain submission',
+    p_location_id => v_chain_branch,
+    p_apply_to_all_stores => true
+  );
+
+  SELECT brand_id, location_id, moderation_status::text
+  INTO v_brand, v_store, v_status
+  FROM public.deals
+  WHERE id = v_id;
+
+  IF v_brand IS DISTINCT FROM v_chain_brand
+    OR v_store IS DISTINCT FROM v_chain_branch
+    OR v_status <> 'approved' THEN
+    RAISE EXCEPTION 'submit_deal should derive the chain, got % % %',
+      v_brand, v_store, v_status;
+  END IF;
+
+  -- A normal submission at a chain store stays single-store.
+  v_id := public.submit_deal(
+    p_category_id => 'kawa',
+    p_title => 'KAN-67 normal submission',
+    p_location_id => v_chain_branch
+  );
+  SELECT brand_id INTO v_brand FROM public.deals WHERE id = v_id;
+  IF v_brand IS NOT NULL THEN
+    RAISE EXCEPTION 'a normal deal must not get a chain, got %', v_brand;
+  END IF;
+
+  -- A standalone store cannot be expanded to a chain.
+  BEGIN
+    PERFORM public.submit_deal(
+      p_category_id => 'kawa',
+      p_title => 'KAN-67 standalone chain',
+      p_location_id => v_standalone_location,
+      p_apply_to_all_stores => true
+    );
+    RAISE EXCEPTION 'a standalone store must not accept a chain-wide deal';
+  EXCEPTION WHEN sqlstate '22023' THEN
+    NULL;
+  END;
+
+  BEGIN
+    PERFORM public.submit_deal(
+      p_category_id => 'kawa',
+      p_title => 'KAN-67 chain without store',
+      p_apply_to_all_stores => true
+    );
+    RAISE EXCEPTION 'a chain-wide deal without a store must fail';
+  EXCEPTION WHEN sqlstate '22023' THEN
+    NULL;
+  END;
+
+  -- Changing the chain scope is a material change and needs re-approval.
+  UPDATE public.deals SET brand_id = v_chain_brand WHERE id = v_id;
+  SELECT moderation_status::text INTO v_status FROM public.deals WHERE id = v_id;
+  IF v_status <> 'needs_approval' THEN
+    RAISE EXCEPTION 'changing the chain scope should reset moderation, got %', v_status;
+  END IF;
+
+  -- A chain deal cannot be moved to a store outside its chain.
+  BEGIN
+    UPDATE public.deals SET location_id = v_standalone_location
+    WHERE id = v_chain_deal;
+    RAISE EXCEPTION 'moving a chain deal outside its chain must fail';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+
+  PERFORM set_config('request.jwt.claims', '', true);
+
+  -- Chain-wide submissions get a tighter cap (seeded user without any).
+  PERFORM set_config('request.jwt.claims',
+    '{"sub":"11111111-1111-1111-1111-111111111114"}', true);
+
+  -- A normal submission at a chain store does not count towards the cap.
+  PERFORM public.submit_deal(
+    p_category_id => 'kawa',
+    p_title => 'KAN-67 normal before cap',
+    p_location_id => v_chain_branch
+  );
+
+  FOR v_count IN 1..3 LOOP
+    PERFORM public.submit_deal(
+      p_category_id => 'kawa',
+      p_title => 'KAN-67 capped chain ' || v_count,
+      p_location_id => v_chain_branch,
+      p_apply_to_all_stores => true
+    );
+  END LOOP;
+
+  BEGIN
+    PERFORM public.submit_deal(
+      p_category_id => 'kawa',
+      p_title => 'KAN-67 capped chain 4',
+      p_location_id => v_chain_branch,
+      p_apply_to_all_stores => true
+    );
+    RAISE EXCEPTION 'the fourth chain-wide submission must be rejected';
+  EXCEPTION WHEN sqlstate '54000' THEN
+    NULL;
+  END;
+
+  PERFORM set_config('request.jwt.claims', '', true);
 END
 $test$;
 

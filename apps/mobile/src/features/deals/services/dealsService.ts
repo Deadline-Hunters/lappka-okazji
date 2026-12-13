@@ -92,7 +92,8 @@ type DealFieldsRow = {
   created_at: string;
   confirmations: number;
   denials: number;
-  location_id: string | null;
+  // Always set: a chain-wide deal is stored once at its reporting store.
+  location_id: string;
   brand_id: string | null;
 };
 
@@ -133,7 +134,7 @@ function mapDealRow(
 // Also used by the map for `deals_in_bounds` rows, which have the same columns (KAN-61).
 export function mapDealsNearRow(row: DealsNearRow): Deal {
   return mapDealRow(
-    row,
+    { ...row, brand_id: row.deal_brand_id },
     {
       name: row.location_name,
       address: row.address,
@@ -142,7 +143,7 @@ export function mapDealsNearRow(row: DealsNearRow): Deal {
         longitude: row.longitude,
       },
     },
-    { locationId: row.location_id, brandName: row.brand_name },
+    { locationId: row.location_id, brandName: row.deal_brand_name },
   );
 }
 
