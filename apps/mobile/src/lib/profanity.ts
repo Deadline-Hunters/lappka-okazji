@@ -1,4 +1,20 @@
-import { normalizeText } from "@/lib/search";
+const POLISH_LETTERS: Record<string, string> = {
+  ą: "a",
+  ć: "c",
+  ę: "e",
+  ł: "l",
+  ń: "n",
+  ó: "o",
+  ś: "s",
+  ź: "z",
+  ż: "z",
+};
+
+function normalizePolishText(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[ąćęłńóśźż]/g, (letter) => POLISH_LETTERS[letter] ?? letter);
+}
 
 // Polish vulgarisms dictionary (inflected forms) based on:
 // https://gist.github.com/sylweriusz/8b41d76c9cfb49635eb37dc6af0ab257
@@ -1079,7 +1095,7 @@ function deobfuscateToken(token: string): string {
 export function hasProfanity(text: string | null | undefined): boolean {
   if (!text) return false;
 
-  const normalized = normalizeText(text);
+  const normalized = normalizePolishText(text);
   const tokens = normalized.split(/[^a-z0-9@$]+/);
 
   for (const token of tokens) {
@@ -1095,5 +1111,6 @@ export function hasProfanity(text: string | null | undefined): boolean {
   return false;
 }
 
-export const PROFANITY_ERROR_MESSAGE =
-  "Treść zawiera niedozwolone słowa. Zmień ją przed opublikowaniem okazji.";
+export function isProfanityError(rawMessage?: string | null): boolean {
+  return (rawMessage ?? "").toLowerCase().includes("prohibited words");
+}

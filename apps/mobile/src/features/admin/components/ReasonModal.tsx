@@ -14,6 +14,7 @@ import { Button } from "@/components/Button";
 import { Chip } from "@/components/FilterChips";
 import { IconButton } from "@/components/IconButton";
 import { TextField } from "@/components/TextField";
+import { adminMessages, commonMessages } from "@/messages";
 import { colors, radius, spacing } from "@/theme";
 
 type Props = {
@@ -56,7 +57,7 @@ export function ReasonModal({
   const handleConfirm = () => {
     const trimmed = reason.trim();
     if (required && !trimmed) {
-      setValidationError("Podaj powód przed zatwierdzeniem.");
+      setValidationError(adminMessages.validation.reasonRequired);
       return;
     }
     setValidationError(null);
@@ -131,7 +132,7 @@ export function ReasonModal({
 
             <View style={styles.actions}>
               <Button
-                label="Anuluj"
+                label={commonMessages.actions.cancel}
                 variant="secondary"
                 onPress={onCancel}
                 disabled={submitting}

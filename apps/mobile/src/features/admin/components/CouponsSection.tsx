@@ -10,6 +10,7 @@ import { LoadingState } from "@/components/LoadingState";
 import { PriceTag } from "@/components/PriceTag";
 import { Alert } from "@/lib/alert";
 import { queryInvalidations, queryKeys } from "@/lib/query-cache";
+import { adminMessages, commonMessages } from "@/messages";
 import { colors, spacing } from "@/theme";
 
 import {
@@ -73,24 +74,24 @@ export function CouponsSection({ currentUserId, onToast }: Props) {
 
   const handleDeleteCoupon = (coupon: AdminCoupon) => {
     Alert.alert(
-      "Usunąć kupon?",
-      `Kupon „${coupon.title}” zostanie trwale usunięty.`,
+      adminMessages.dialogs.deleteCouponTitle,
+      adminMessages.dialogs.deleteCouponMessage(coupon.title),
       [
-        { text: "Anuluj", style: "cancel" },
+        { text: commonMessages.actions.cancel, style: "cancel" },
         {
-          text: "Usuń",
+          text: commonMessages.actions.delete,
           style: "destructive",
           onPress: () => {
             void deleteCoupon(coupon.id)
               .then(() => {
-                onToast("Usunięto kupon");
+                onToast(adminMessages.info.couponDeleted);
                 return invalidateCouponData();
               })
               .catch((err) => {
                 onToast(
                   err instanceof Error
                     ? err.message
-                    : "Nie udało się usunąć kuponu.",
+                    : adminMessages.errors.deleteCouponFailed,
                 );
               });
           },
@@ -111,22 +112,22 @@ export function CouponsSection({ currentUserId, onToast }: Props) {
       />
 
       {isLoading ? (
-        <LoadingState message="Ładowanie kuponów..." />
+        <LoadingState message={adminMessages.states.loadingCoupons} />
       ) : error ? (
         <EmptyState
           card
           tone="danger"
           icon="alert-circle-outline"
-          title="Błąd ładowania"
+          title={commonMessages.errors.loadTitle}
           message={error}
-          action={{ label: "Spróbuj ponownie", onPress: loadAll }}
+          action={{ label: commonMessages.actions.retry, onPress: loadAll }}
         />
       ) : coupons.length === 0 ? (
         <EmptyState
           card
           icon="ticket-outline"
-          title="Brak kuponów"
-          message="Dodaj pierwszy kupon partnerski przyciskiem powyżej."
+          title={adminMessages.states.emptyCouponsTitle}
+          message={adminMessages.states.emptyCouponsMessage}
         />
       ) : (
         <View style={styles.list}>
@@ -203,7 +204,11 @@ export function CouponsSection({ currentUserId, onToast }: Props) {
         onClose={() => setCouponModalVisible(false)}
         onSaved={(isEdit) => {
           setCouponModalVisible(false);
-          onToast(isEdit ? "Zaktualizowano kupon" : "Dodano nowy kupon");
+          onToast(
+            isEdit
+              ? adminMessages.info.couponUpdated
+              : adminMessages.info.couponCreated,
+          );
           void invalidateCouponData();
         }}
       />

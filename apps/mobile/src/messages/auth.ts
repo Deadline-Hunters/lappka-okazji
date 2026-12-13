@@ -1,4 +1,4 @@
-export const authTexts = {
+export const authMessages = {
   fields: {
     firstName: "Imię",
     lastName: "Nazwisko",
@@ -17,7 +17,7 @@ export const authTexts = {
     resendCode: "Wyślij kod ponownie",
     backToLogin: "Wróć do logowania",
   },
-  alertTitles: {
+  dialogs: {
     checkData: "Sprawdź dane",
     checkEmail: "Sprawdź pocztę",
     loginFailed: "Nie udało się zalogować",
@@ -27,7 +27,9 @@ export const authTexts = {
   },
   validation: {
     firstName: "Podaj imię (maksymalnie 60 znaków).",
+    firstNameProfanity: "Imię zawiera niedozwolone słowa.",
     lastName: "Podaj nazwisko (maksymalnie 60 znaków).",
+    lastNameProfanity: "Nazwisko zawiera niedozwolone słowa.",
     age: "Podaj poprawny wiek.",
     terms: "Zaakceptuj Regulamin i Politykę prywatności, aby utworzyć konto.",
     email: "Podaj prawidłowy adres e-mail.",
@@ -36,7 +38,7 @@ export const authTexts = {
     password: "Hasło musi mieć co najmniej 6 znaków.",
     passwordsMismatch: "Hasła muszą być takie same.",
   },
-  notices: {
+  info: {
     registrationConfirmation:
       "Wysłaliśmy kod potwierdzający na podany adres e-mail. Wpisz go, aby aktywować konto.",
     confirmationCodeSent:
@@ -53,6 +55,7 @@ export const authTexts = {
     rateLimit: "Zbyt wiele prób. Odczekaj chwilę i spróbuj ponownie.",
     network:
       "Brak połączenia z internetem. Sprawdź połączenie i spróbuj ponownie.",
+    profanity: "Wprowadzone dane zawierają niedozwolone słowa.",
     unknown:
       "Nie udało się wykonać operacji. Sprawdź połączenie i spróbuj ponownie.",
   },

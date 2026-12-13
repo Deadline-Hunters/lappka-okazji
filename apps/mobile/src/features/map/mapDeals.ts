@@ -12,6 +12,7 @@ import {
   type Deal,
   type DealCategory,
 } from "@/features/deals/types";
+import { mapMessages } from "@/messages";
 
 import type { MapMarker } from "./types";
 
@@ -81,6 +82,6 @@ export function dealToMarker(deal: Deal): MapMarker {
 export function emptyResultsMessage(query: string, category: CategoryFilter) {
   const inCategory = categoryFilterSuffix(category);
   return query
-    ? `Brak okazji pasujących do „${query}”${inCategory}.`
-    : `Brak okazji${inCategory}.`;
+    ? mapMessages.states.emptySearch(query, inCategory)
+    : mapMessages.states.emptyCategory(inCategory);
 }

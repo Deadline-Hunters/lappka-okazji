@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import type { Database } from "@/lib/database.types";
 import { DEFAULT_CENTER, distanceInMeters, type LatLng } from "@/lib/geo";
 import { supabase } from "@/lib/supabase";
+import { dealsMessages } from "@/messages";
 
 import {
   CATEGORIES,
@@ -159,8 +160,7 @@ export async function fetchApprovedDeals(
     force: options?.force,
     minRefetchDistanceMeters: MIN_REFETCH_DISTANCE_METERS,
     distanceInMeters,
-    errorMessage:
-      "Nie udało się pobrać okazji z okolicy. Sprawdź połączenie i spróbuj ponownie.",
+    errorMessage: dealsMessages.errors.loadNearbyFailed,
     onError: (err) => {
       console.error("[dealsService] Failed to fetch deals_near:", err);
     },
@@ -340,9 +340,7 @@ export async function fetchDealById(
     } else {
       console.error("[dealsService] Failed to fetch deal by id:", error);
     }
-    throw new Error(
-      "Nie udało się pobrać szczegółów okazji. Sprawdź połączenie i spróbuj ponownie.",
-    );
+    throw new Error(dealsMessages.errors.loadDetailsFailed);
   }
 
   if (!data) {
@@ -476,7 +474,7 @@ export function useDealById(dealId: string | undefined, locationId?: string) {
         const message =
           err instanceof Error
             ? err.message
-            : "Nie udało się pobrać szczegółów okazji.";
+            : dealsMessages.errors.loadDetailsFallback;
         setRemoteState({
           dealId,
           locationId: locationId ?? null,

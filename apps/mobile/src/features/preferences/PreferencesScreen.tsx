@@ -4,6 +4,7 @@ import { Button } from "@/components/Button";
 import { Card } from "@/components/Card";
 import { EmptyState } from "@/components/EmptyState";
 import { LoadingState } from "@/components/LoadingState";
+import { commonMessages, preferencesMessages } from "@/messages";
 import { colors, spacing } from "@/theme";
 
 import { FavoriteCategoriesCard } from "./components/FavoriteCategoriesCard";
@@ -28,7 +29,7 @@ export function PreferencesScreen() {
       showsVerticalScrollIndicator={false}
     >
       {isLoading && !preferences ? (
-        <LoadingState message="Ładowanie preferencji..." />
+        <LoadingState message={preferencesMessages.states.loading} />
       ) : null}
 
       {loadError && !preferences ? (
@@ -36,9 +37,9 @@ export function PreferencesScreen() {
           card
           icon="alert-circle-outline"
           tone="danger"
-          title="Nie udało się wczytać preferencji"
+          title={preferencesMessages.errors.loadTitle}
           message={loadError.message}
-          action={{ label: "Spróbuj ponownie", onPress: reload }}
+          action={{ label: commonMessages.actions.retry, onPress: reload }}
         />
       ) : null}
 
@@ -54,7 +55,7 @@ export function PreferencesScreen() {
       {saveFailed ? (
         <Card elevation="none" style={styles.saveError}>
           <Text style={styles.saveErrorText} accessibilityRole="alert">
-            Nie udało się zapisać zmian. Spróbuj ponownie.
+            {preferencesMessages.errors.saveFailed}
           </Text>
           <Button
             label="Zapisz ponownie"
@@ -65,7 +66,7 @@ export function PreferencesScreen() {
         </Card>
       ) : preferences ? (
         <Text style={styles.status}>
-          Zmiany zapisują się automatycznie na tym urządzeniu.
+          {preferencesMessages.info.autoSaveNotice}
         </Text>
       ) : null}
     </ScrollView>

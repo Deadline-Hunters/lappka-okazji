@@ -6,11 +6,11 @@ import {
   View,
 } from "react-native";
 
+import { mapMessages } from "@/messages";
 import { colors, radius, spacing } from "@/theme";
 
 import { mapShadow } from "./mapStyles";
 import type { LocationStatus } from "./useUserLocation";
-import { ZOOM_IN_MESSAGE } from "./useViewportDeals";
 
 type MapNoticesProps = {
   error: string | null;
@@ -38,10 +38,10 @@ export function MapNotices({
           onPress={onRetry}
           style={styles.notice}
           accessibilityRole="button"
-          accessibilityLabel="Spróbuj ponownie pobrać okazje"
+          accessibilityLabel={mapMessages.errors.retryAccessibilityLabel}
         >
           <Text style={styles.noticeErrorText}>
-            {error} Dotknij, aby odświeżyć.
+            {mapMessages.errors.tapToRetry(error)}
           </Text>
         </Pressable>
       ) : emptyMessage ? (
@@ -51,25 +51,27 @@ export function MapNotices({
       ) : null}
       {!error && hasMore ? (
         <View style={styles.notice} pointerEvents="none">
-          <Text style={styles.noticeText}>{ZOOM_IN_MESSAGE}</Text>
+          <Text style={styles.noticeText}>{mapMessages.info.zoomIn}</Text>
         </View>
       ) : null}
       {isLoading ? (
         <View
           style={[styles.notice, styles.loadingNotice]}
           pointerEvents="none"
-          accessibilityLabel="Wczytywanie okazji"
+          accessibilityLabel={mapMessages.states.loadingDealsAccessibilityLabel}
         >
           <ActivityIndicator size="small" color={colors.primary} />
-          <Text style={styles.noticeText}>Wczytywanie okazji…</Text>
+          <Text style={styles.noticeText}>
+            {mapMessages.states.loadingDeals}
+          </Text>
         </View>
       ) : null}
       {locationStatus === "denied" || locationStatus === "unavailable" ? (
         <View style={styles.notice} pointerEvents="none">
           <Text style={styles.noticeText}>
             {locationStatus === "denied"
-              ? "Brak zgody na lokalizację - pokazujemy centrum Krakowa."
-              : "Nie udało się ustalić lokalizacji - pokazujemy centrum Krakowa."}
+              ? mapMessages.info.locationDenied
+              : mapMessages.info.locationUnavailable}
           </Text>
         </View>
       ) : null}

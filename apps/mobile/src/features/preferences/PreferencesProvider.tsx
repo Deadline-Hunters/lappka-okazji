@@ -9,6 +9,8 @@ import {
   type ReactNode,
 } from "react";
 
+import { preferencesMessages } from "@/messages";
+
 import { preferencesService } from "./services/preferencesService";
 import type { UserPreferencesDto } from "./types";
 
@@ -59,7 +61,7 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
       setLoadError(
         error instanceof Error
           ? error
-          : new Error("Nie udało się wczytać preferencji."),
+          : new Error(preferencesMessages.errors.loadFailed),
       );
     } finally {
       setIsLoading(false);

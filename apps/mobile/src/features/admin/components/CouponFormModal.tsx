@@ -14,6 +14,7 @@ import { Button } from "@/components/Button";
 import { Chip } from "@/components/FilterChips";
 import { IconButton } from "@/components/IconButton";
 import { TextField } from "@/components/TextField";
+import { adminMessages, commonMessages } from "@/messages";
 import { colors, radius, spacing } from "@/theme";
 
 import { upsertCoupon } from "../services/adminService";
@@ -106,32 +107,32 @@ export function CouponFormModal({
 
   const handleSave = async () => {
     if (!brandId) {
-      setError("Wybierz markę (dodaj markę, jeśli lista jest pusta).");
+      setError(adminMessages.validation.couponBrandRequired);
       return;
     }
     if (!categoryId) {
-      setError("Wybierz kategorię.");
+      setError(adminMessages.validation.couponCategoryRequired);
       return;
     }
 
     const trimmedTitle = title.trim();
     if (trimmedTitle.length < 3 || trimmedTitle.length > 120) {
-      setError("Tytuł kuponu musi mieć od 3 do 120 znaków.");
+      setError(adminMessages.validation.couponTitleLength);
       return;
     }
 
     const price = parseDecimal(priceText);
     const oldPrice = parseDecimal(oldPriceText);
     if (Number.isNaN(price) || (price != null && price < 0)) {
-      setError("Podaj poprawną cenę (0 lub większą).");
+      setError(adminMessages.validation.couponPriceInvalid);
       return;
     }
     if (Number.isNaN(oldPrice)) {
-      setError("Podaj poprawną starą cenę.");
+      setError(adminMessages.validation.couponOldPriceInvalid);
       return;
     }
     if (oldPrice != null && (price == null || oldPrice <= price)) {
-      setError("Stara cena wymaga podania nowej ceny i musi być wyższa.");
+      setError(adminMessages.validation.couponOldPriceTooLow);
       return;
     }
 
@@ -143,7 +144,7 @@ export function CouponFormModal({
     } else if (validityMode === "custom") {
       validUntil = toEndOfDayIso(customDate);
       if (!validUntil) {
-        setError("Podaj poprawną datę ważności w formacie RRRR-MM-DD.");
+        setError(adminMessages.validation.couponDateInvalid);
         return;
       }
     }
@@ -167,7 +168,9 @@ export function CouponFormModal({
       onSaved(Boolean(coupon));
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Nie udało się zapisać kuponu.",
+        err instanceof Error
+          ? err.message
+          : adminMessages.errors.saveCouponFailed,
       );
     } finally {
       setSubmitting(false);
@@ -213,7 +216,7 @@ export function CouponFormModal({
               <Text style={styles.sectionLabel}>Marka</Text>
               {brands.length === 0 ? (
                 <Text style={styles.emptyHint}>
-                  Brak marek. Najpierw utwórz markę w zakładce „Marki”.
+                  {adminMessages.states.noBrandsHint}
                 </Text>
               ) : (
                 <View style={styles.chipsWrap}>
@@ -357,7 +360,7 @@ export function CouponFormModal({
 
             <View style={styles.actions}>
               <Button
-                label="Anuluj"
+                label={commonMessages.actions.cancel}
                 variant="secondary"
                 onPress={onClose}
                 disabled={submitting}

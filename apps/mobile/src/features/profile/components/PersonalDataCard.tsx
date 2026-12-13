@@ -5,6 +5,7 @@ import { AppState, StyleSheet, Text, View } from "react-native";
 import { Button } from "@/components/Button";
 import { Card } from "@/components/Card";
 import { TextField } from "@/components/TextField";
+import { commonMessages, profileMessages } from "@/messages";
 import { colors, spacing } from "@/theme";
 
 import {
@@ -17,8 +18,6 @@ import {
 const REVEAL_TIMEOUT_MS = 60_000;
 
 type Mode = "masked" | "password" | "revealed";
-
-const EMPTY_VALUE = "Nie podano";
 
 /**
  * "Dane osobowe" card: first name, last name and email, starred by default.
@@ -62,7 +61,7 @@ export function PersonalDataCard() {
       setLoadError(
         error instanceof Error
           ? error.message
-          : "Nie udało się pobrać danych osobowych.",
+          : profileMessages.errors.personalDataLoadFailed,
       );
     }
   }, []);
@@ -89,7 +88,7 @@ export function PersonalDataCard() {
   const submitPassword = async () => {
     if (!password || isChecking) {
       if (!password) {
-        setPasswordError("Wpisz hasło.");
+        setPasswordError(profileMessages.validation.passwordRequired);
       }
       return;
     }
@@ -107,11 +106,9 @@ export function PersonalDataCard() {
         setMode("revealed");
         hideTimer.current = setTimeout(hide, REVEAL_TIMEOUT_MS);
       } else if (result.status === "invalid_password") {
-        setPasswordError("Nieprawidłowe hasło.");
+        setPasswordError(profileMessages.validation.invalidPassword);
       } else {
-        setPasswordError(
-          "Zbyt wiele nieudanych prób. Spróbuj ponownie za 15 minut.",
-        );
+        setPasswordError(profileMessages.errors.tooManyPasswordAttempts);
       }
     } catch (error) {
       if (current !== attempt.current) {
@@ -120,7 +117,7 @@ export function PersonalDataCard() {
       setPasswordError(
         error instanceof Error
           ? error.message
-          : "Nie udało się sprawdzić hasła. Spróbuj ponownie.",
+          : profileMessages.errors.passwordCheckFailed,
       );
     } finally {
       // The password is never kept after a check, whatever the result.
@@ -160,7 +157,7 @@ export function PersonalDataCard() {
         <View style={styles.errorRow}>
           <Text style={styles.errorText}>{loadError}</Text>
           <Button
-            label="Spróbuj ponownie"
+            label={commonMessages.actions.retry}
             size="sm"
             variant="secondary"
             onPress={loadMasked}
@@ -197,7 +194,7 @@ export function PersonalDataCard() {
           />
           <View style={styles.formButtons}>
             <Button
-              label="Anuluj"
+              label={commonMessages.actions.cancel}
               variant="secondary"
               size="sm"
               disabled={isChecking}
@@ -215,7 +212,7 @@ export function PersonalDataCard() {
 
       {mode === "revealed" && (
         <Text style={styles.note}>
-          Dane ukryją się automatycznie za minutę.
+          {profileMessages.info.personalDataAutoHide}
         </Text>
       )}
     </Card>
@@ -231,7 +228,7 @@ function DataRow({ label, value }: { label: string; value?: string | null }) {
         numberOfLines={1}
         selectable={false}
       >
-        {value ?? EMPTY_VALUE}
+        {value ?? commonMessages.states.notProvided}
       </Text>
     </View>
   );
