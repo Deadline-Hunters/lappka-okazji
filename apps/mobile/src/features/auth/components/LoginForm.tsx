@@ -6,10 +6,10 @@ import { Card } from "@/components/Card";
 import { TextField } from "@/components/TextField";
 import { supabase } from "@/lib/supabase";
 import { Alert } from "@/lib/alert";
+import { authMessages } from "@/messages";
 
 import { authStyles } from "../authStyles";
 import { authErrorMessage } from "../authErrors";
-import { authTexts } from "../authTexts";
 import { isValidEmail } from "../validation";
 
 export function LoginForm({ onConfirmEmail }: { onConfirmEmail: () => void }) {
@@ -20,7 +20,10 @@ export function LoginForm({ onConfirmEmail }: { onConfirmEmail: () => void }) {
 
   async function handleLogin() {
     if (!isValidEmail(email) || !password) {
-      Alert.alert(authTexts.alertTitles.checkData, authTexts.validation.login);
+      Alert.alert(
+        authMessages.dialogs.checkData,
+        authMessages.validation.login,
+      );
       return;
     }
     if (isSubmitting.current) return;
@@ -34,7 +37,7 @@ export function LoginForm({ onConfirmEmail }: { onConfirmEmail: () => void }) {
       });
       if (error) throw error;
     } catch (error) {
-      Alert.alert(authTexts.alertTitles.loginFailed, authErrorMessage(error));
+      Alert.alert(authMessages.dialogs.loginFailed, authErrorMessage(error));
     } finally {
       isSubmitting.current = false;
       setIsLoading(false);
@@ -44,9 +47,9 @@ export function LoginForm({ onConfirmEmail }: { onConfirmEmail: () => void }) {
   return (
     <Card elevation="sm" bordered={false} style={authStyles.formCard}>
       <TextField
-        label={authTexts.fields.email}
+        label={authMessages.fields.email}
         icon="at-outline"
-        placeholder={authTexts.fields.emailPlaceholder}
+        placeholder={authMessages.fields.emailPlaceholder}
         keyboardType="email-address"
         autoCapitalize="none"
         autoComplete="email"
@@ -54,9 +57,9 @@ export function LoginForm({ onConfirmEmail }: { onConfirmEmail: () => void }) {
         onChangeText={setEmail}
       />
       <TextField
-        label={authTexts.fields.password}
+        label={authMessages.fields.password}
         icon="lock-closed-outline"
-        placeholder={authTexts.fields.passwordPlaceholder}
+        placeholder={authMessages.fields.passwordPlaceholder}
         secureTextEntry
         autoCapitalize="none"
         autoComplete="current-password"
@@ -69,11 +72,11 @@ export function LoginForm({ onConfirmEmail }: { onConfirmEmail: () => void }) {
         onPress={onConfirmEmail}
         style={authStyles.confirmEmailLink}
       >
-        <Text style={authStyles.link}>{authTexts.actions.confirmEmail}</Text>
+        <Text style={authStyles.link}>{authMessages.actions.confirmEmail}</Text>
       </Pressable>
 
       <Button
-        label={authTexts.actions.login}
+        label={authMessages.actions.login}
         icon="arrow-forward"
         iconPosition="end"
         size="lg"
