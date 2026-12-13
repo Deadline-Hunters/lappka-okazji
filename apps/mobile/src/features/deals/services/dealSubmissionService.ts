@@ -103,7 +103,7 @@ export async function submitDeal(
       const description = formData.description.trim() || undefined;
       const storeName = formData.storeName.trim();
       const storeAddress = formData.storeAddress.trim();
-      const locationId = formData.selectedStoreId ?? undefined;
+      const locationId = formData.selectedStoreId || undefined;
       const chainBrandId = formData.applyToAllChainStores
         ? (formData.selectedStoreBrandId ?? undefined)
         : undefined;
