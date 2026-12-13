@@ -13,6 +13,19 @@ function localIso(year, month, day, hour = 12, minute = 0, second = 0) {
   return `${year}-${pad(month)}-${pad(day)}T${pad(hour)}:${pad(minute)}:${pad(second)}`;
 }
 
+function withTimezone(t, tz) {
+  const hadTz = Object.prototype.hasOwnProperty.call(process.env, "TZ");
+  const previousTz = process.env.TZ;
+  process.env.TZ = tz;
+  t.after(() => {
+    if (hadTz) {
+      process.env.TZ = previousTz;
+    } else {
+      delete process.env.TZ;
+    }
+  });
+}
+
 test("formatRelativeTime crosses calendar midnight as Wczoraj even after 2 minutes", (t) => {
   t.mock.timers.enable({
     apis: ["Date"],
@@ -98,23 +111,35 @@ test("formatRelativeTime handles year rollover, leap day and DST boundaries", as
   });
 
   await t.test("DST spring-forward 23h day is Wczoraj", (sub) => {
+    withTimezone(sub, "Europe/Warsaw");
+    assert.equal(
+      (new Date(2026, 2, 30).getTime() - new Date(2026, 2, 29).getTime()) /
+        (1000 * 60 * 60),
+      23,
+    );
     sub.mock.timers.enable({
       apis: ["Date"],
-      now: new Date(2026, 2, 29, 12, 0, 0),
+      now: new Date(2026, 2, 30, 12, 0, 0),
     });
     assert.equal(
-      formatRelativeTime(localIso(2026, 3, 28, 12, 0, 0)),
+      formatRelativeTime(localIso(2026, 3, 29, 12, 0, 0)),
       "Wczoraj",
     );
   });
 
   await t.test("DST fall-back 25h day is Wczoraj", (sub) => {
+    withTimezone(sub, "Europe/Warsaw");
+    assert.equal(
+      (new Date(2026, 9, 26).getTime() - new Date(2026, 9, 25).getTime()) /
+        (1000 * 60 * 60),
+      25,
+    );
     sub.mock.timers.enable({
       apis: ["Date"],
-      now: new Date(2026, 9, 25, 12, 0, 0),
+      now: new Date(2026, 9, 26, 12, 0, 0),
     });
     assert.equal(
-      formatRelativeTime(localIso(2026, 10, 24, 12, 0, 0)),
+      formatRelativeTime(localIso(2026, 10, 25, 12, 0, 0)),
       "Wczoraj",
     );
   });

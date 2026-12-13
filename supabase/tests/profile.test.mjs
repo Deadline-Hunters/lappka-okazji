@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
-import test from "node:test";
+import { after, before, test } from "node:test";
 
 import { createClient } from "@supabase/supabase-js";
 
@@ -63,7 +63,7 @@ function defaultMetadata(overrides = {}) {
   };
 }
 
-async function createSignedInUser(t, options = {}) {
+async function createUser(t, options = {}) {
   const email = options.email ?? `kan82-${randomUUID()}@example.com`;
   const password = options.password ?? `Test-${randomUUID()}!`;
   const metadata = defaultMetadata(options.metadata);
@@ -76,10 +76,13 @@ async function createSignedInUser(t, options = {}) {
   });
   assert.ifError(error);
   const userId = data.user.id;
-  t.after(async () => {
-    const { error: deleteError } = await service.auth.admin.deleteUser(userId);
-    assert.ifError(deleteError);
-  });
+  if (t) {
+    t.after(async () => {
+      const { error: deleteError } =
+        await service.auth.admin.deleteUser(userId);
+      assert.ifError(deleteError);
+    });
+  }
 
   if (options.isAdmin) {
     const { error: adminError } = await service
@@ -89,21 +92,107 @@ async function createSignedInUser(t, options = {}) {
     assert.ifError(adminError);
   }
 
-  const client = anonClient();
-  const { error: signInError } = await client.auth.signInWithPassword({
-    email,
-    password,
-  });
-  assert.ifError(signInError);
-
   return {
-    client,
     email,
     password,
     userId,
     username: metadata.username,
+    firstName: metadata.first_name,
+    lastName: metadata.last_name,
   };
 }
+
+async function createSignedInFixture(options = {}) {
+  const user = await createUser(null, options);
+  const client = anonClient();
+  const { error: signInError } = await client.auth.signInWithPassword({
+    email: user.email,
+    password: user.password,
+  });
+  assert.ifError(signInError);
+
+  return {
+    ...user,
+    client,
+  };
+}
+
+function assertTriggerRejection(t, { data, error }, label) {
+  if (data?.user?.id) {
+    const unexpectedUserId = data.user.id;
+    t.after(async () => {
+      const { error: deleteError } =
+        await service.auth.admin.deleteUser(unexpectedUserId);
+      assert.ifError(deleteError);
+    });
+  }
+  assert.ok(error, `Expected handle_new_user rejection for ${label}`);
+  assert.notEqual(
+    error.status,
+    429,
+    `Unexpected rate-limit error for ${label}: ${error.message}`,
+  );
+  assert.equal(
+    error.status,
+    500,
+    `Expected HTTP 500 database trigger error for ${label}, got ${error.status}: ${error.message}`,
+  );
+  assert.match(
+    error.message,
+    /Database error creating new user/i,
+    `Expected database trigger error message for ${label}, got: ${error.message}`,
+  );
+  assert.equal(data.user, null, `Expected no user to be created for ${label}`);
+}
+
+const sharedFixtures = [];
+let primaryUser;
+let secondaryUser;
+let adminUser;
+
+before(async () => {
+  primaryUser = await createSignedInFixture({
+    email: `jan.kowalski+${randomUUID().slice(0, 6)}@mail.uj.edu.pl`,
+    metadata: {
+      first_name: "Jan",
+      last_name: "Kowalski",
+      username: uniqueUsername("k82a"),
+    },
+  });
+  sharedFixtures.push(primaryUser);
+
+  secondaryUser = await createSignedInFixture({
+    email: `kan82-${randomUUID()}@example.com`,
+    metadata: {
+      first_name: "Anna",
+      last_name: "Nowak",
+      username: uniqueUsername("k82b"),
+    },
+  });
+  sharedFixtures.push(secondaryUser);
+
+  adminUser = await createSignedInFixture({
+    email: `kan82-admin-${randomUUID()}@example.com`,
+    isAdmin: true,
+    metadata: {
+      username: uniqueUsername("k82adm"),
+    },
+  });
+  sharedFixtures.push(adminUser);
+});
+
+after(async () => {
+  const deleteErrors = [];
+  for (const fixture of sharedFixtures) {
+    const { error } = await service.auth.admin.deleteUser(fixture.userId);
+    if (error) {
+      deleteErrors.push(error);
+    }
+  }
+  if (deleteErrors.length > 0) {
+    throw deleteErrors[0];
+  }
+});
 
 async function createTestLocation(t, name = "Sklep Testowy KAN-82") {
   const { data, error } = await service
@@ -141,8 +230,8 @@ async function insertDealAsService(t, fields) {
 // 1. get_my_profile_stats() edge cases & access control
 
 test("get_my_profile_stats returns zeroes for a new user and counts all own statuses while excluding others", async (t) => {
-  const owner = await createSignedInUser(t);
-  const other = await createSignedInUser(t);
+  const owner = primaryUser;
+  const other = secondaryUser;
   const locationId = await createTestLocation(t);
 
   const initial = await owner.client.rpc("get_my_profile_stats").single();
@@ -208,8 +297,8 @@ test("get_my_profile_stats returns zeroes for a new user and counts all own stat
 });
 
 test("get_my_profile_stats tracks live vote inserts, vote flips, and vote deletions", async (t) => {
-  const author = await createSignedInUser(t);
-  const voter = await createSignedInUser(t);
+  const author = primaryUser;
+  const voter = secondaryUser;
   const locationId = await createTestLocation(t);
 
   const dealId = await insertDealAsService(t, {
@@ -270,8 +359,15 @@ test("anonymous clients cannot call get_my_profile_stats and banned users still 
   const anonRes = await anon.rpc("get_my_profile_stats");
   assert.equal(anonRes.error?.code, "42501");
 
-  const admin = await createSignedInUser(t, { isAdmin: true });
-  const target = await createSignedInUser(t);
+  const admin = adminUser;
+  const target = secondaryUser;
+  t.after(async () => {
+    const { error: unbanErr } = await service
+      .from("profiles")
+      .update({ is_banned: false, ban_reason: null, banned_at: null })
+      .eq("id", target.userId);
+    assert.ifError(unbanErr);
+  });
 
   const banRes = await admin.client.rpc("admin_set_user_ban", {
     p_user_id: target.userId,
@@ -301,9 +397,9 @@ test("anonymous clients cannot call get_my_profile_stats and banned users still 
 
 // 2. Profile RLS, column protection & constraint boundaries
 
-test("cross-user profile isolation prevents reading or updating another user's profile", async (t) => {
-  const userA = await createSignedInUser(t);
-  const userB = await createSignedInUser(t);
+test("cross-user profile isolation prevents reading or updating another user's profile", async () => {
+  const userA = primaryUser;
+  const userB = secondaryUser;
 
   const readB = await userA.client
     .from("profiles")
@@ -329,8 +425,8 @@ test("cross-user profile isolation prevents reading or updating another user's p
   assert.equal(checkB.data.username, userB.username);
 });
 
-test("owner cannot tamper with protected profile columns", async (t) => {
-  const user = await createSignedInUser(t);
+test("owner cannot tamper with protected profile columns", async () => {
+  const user = primaryUser;
 
   for (const patch of [
     { lappsy_balance: 9999 },
@@ -353,10 +449,21 @@ test("owner cannot tamper with protected profile columns", async (t) => {
 
 test("username uniqueness is case-insensitive and constraint boundaries are enforced", async (t) => {
   const baseName = `CaseTest_${randomUUID().replaceAll("-", "").slice(0, 10)}`;
-  await createSignedInUser(t, {
+  await createUser(t, {
     metadata: { username: baseName },
   });
-  const userB = await createSignedInUser(t);
+  const userB = secondaryUser;
+  t.after(async () => {
+    const { error: restoreErr } = await service
+      .from("profiles")
+      .update({
+        username: userB.username,
+        first_name: userB.firstName,
+        last_name: userB.lastName,
+      })
+      .eq("id", userB.userId);
+    assert.ifError(restoreErr);
+  });
 
   // Case-swapped collision fails with 23505.
   const collision = await userB.client
@@ -419,7 +526,7 @@ test("username uniqueness is case-insensitive and constraint boundaries are enfo
 // 3. Registration trigger (handle_new_user) boundary & validation edge cases
 
 test("handle_new_user accepts boundary ages (1 and 120) and trims padded names", async (t) => {
-  const youngest = await createSignedInUser(t, {
+  const youngest = await createUser(t, {
     metadata: {
       first_name: "  Jan  ",
       last_name: "  Nowak  ",
@@ -427,7 +534,7 @@ test("handle_new_user accepts boundary ages (1 and 120) and trims padded names",
       terms_accepted: true,
     },
   });
-  const oldest = await createSignedInUser(t, {
+  const oldest = await createUser(t, {
     metadata: {
       first_name: "Maria",
       last_name: "Zielińska",
@@ -459,52 +566,44 @@ test("handle_new_user accepts boundary ages (1 and 120) and trims padded names",
 
 test("handle_new_user rejects invalid ages, whitespace-only names, and duplicate usernames", async (t) => {
   const existingUsername = `DupUser_${randomUUID().replaceAll("-", "").slice(0, 12)}`;
-  const existing = await createSignedInUser(t, {
+  const existing = await createUser(t, {
     metadata: { username: existingUsername },
   });
 
-  const client = anonClient();
-
   for (const invalidAge of [0, 121, -1, 25.5, "25"]) {
-    const { data, error } = await client.auth.signUp({
+    const result = await service.auth.admin.createUser({
       email: `kan82-badage-${randomUUID()}@example.com`,
       password: `Test-${randomUUID()}!`,
-      options: {
-        data: defaultMetadata({ age: invalidAge }),
-      },
+      email_confirm: true,
+      user_metadata: defaultMetadata({ age: invalidAge }),
     });
-    assert.ok(error, `Expected signUp failure for age=${String(invalidAge)}`);
-    assert.equal(data.user, null);
+    assertTriggerRejection(t, result, `age=${String(invalidAge)}`);
   }
 
   for (const badNames of [
     { first_name: "   ", last_name: "Nowak" },
     { first_name: "Anna", last_name: "   " },
   ]) {
-    const { data, error } = await client.auth.signUp({
+    const result = await service.auth.admin.createUser({
       email: `kan82-badname-${randomUUID()}@example.com`,
       password: `Test-${randomUUID()}!`,
-      options: {
-        data: defaultMetadata(badNames),
-      },
+      email_confirm: true,
+      user_metadata: defaultMetadata(badNames),
     });
-    assert.ok(error, "Expected signUp failure for whitespace-only name");
-    assert.equal(data.user, null);
+    assertTriggerRejection(t, result, "whitespace-only name");
   }
 
   // Case-insensitive duplicate username fails without modifying existing profile.
-  const dupRes = await client.auth.signUp({
+  const dupRes = await service.auth.admin.createUser({
     email: `kan82-dup-${randomUUID()}@example.com`,
     password: `Test-${randomUUID()}!`,
-    options: {
-      data: defaultMetadata({
-        first_name: "Intruz",
-        username: existingUsername.toLowerCase(),
-      }),
-    },
+    email_confirm: true,
+    user_metadata: defaultMetadata({
+      first_name: "Intruz",
+      username: existingUsername.toLowerCase(),
+    }),
   });
-  assert.ok(dupRes.error, "Expected signUp failure on duplicate username");
-  assert.equal(dupRes.data.user, null);
+  assertTriggerRejection(t, dupRes, "duplicate username");
 
   const { data: existingAfter, error: checkError } = await service
     .from("profiles")
@@ -519,14 +618,16 @@ test("handle_new_user rejects invalid ages, whitespace-only names, and duplicate
 // 4. Personal data masking & reveal advanced edge cases
 
 test("personal data masking handles Unicode Polish initials, single-char names, whitespace, and subdomain emails", async (t) => {
-  const user = await createSignedInUser(t, {
-    email: `jan.kowalski+${randomUUID().slice(0, 6)}@mail.uj.edu.pl`,
-    metadata: {
-      first_name: "  Łukasz  ",
-      last_name: "Ź",
-      age: 30,
-      terms_accepted: true,
-    },
+  const user = primaryUser;
+  t.after(async () => {
+    const { error: restoreErr } = await service
+      .from("profiles")
+      .update({
+        first_name: user.firstName,
+        last_name: user.lastName,
+      })
+      .eq("id", user.userId);
+    assert.ifError(restoreErr);
   });
 
   // Update first_name with leading/trailing spaces via owner update and verify mask trims.
@@ -559,8 +660,15 @@ test("personal data masking handles Unicode Polish initials, single-char names, 
 });
 
 test("reveal_my_personal_data serializes concurrent bursts, preserves failure window across success, expires after 15m, and isolates users", async (t) => {
-  const userA = await createSignedInUser(t);
-  const userB = await createSignedInUser(t);
+  const userA = primaryUser;
+  const userB = secondaryUser;
+  t.after(async () => {
+    const { error: cleanupErr } = await service
+      .from("personal_data_reveal_attempts")
+      .delete()
+      .eq("user_id", userA.userId);
+    assert.ifError(cleanupErr);
+  });
 
   // Concurrent burst of 6 wrong passwords: advisory lock guarantees 4 invalid + 2 lockout.
   const burst = await Promise.all(
@@ -618,8 +726,8 @@ test("reveal_my_personal_data serializes concurrent bursts, preserves failure wi
 // 5. Own submissions visibility & deterministic tie-breaker pagination
 
 test("author sees own deals in every moderation state while others cannot read hidden ones, and identical timestamps paginate deterministically", async (t) => {
-  const author = await createSignedInUser(t);
-  const stranger = await createSignedInUser(t);
+  const author = primaryUser;
+  const stranger = secondaryUser;
   const locationId = await createTestLocation(t);
 
   const sharedTimestamp = "2026-12-01T10:00:00.000Z";
