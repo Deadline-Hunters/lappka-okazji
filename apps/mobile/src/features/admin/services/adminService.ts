@@ -4,22 +4,16 @@ import type { Database } from "@/lib/database.types";
 import { supabase } from "@/lib/supabase";
 import { adminMessages } from "@/messages";
 
-import type {
-  AdminBrand,
-  AdminCategoryOption,
-  AdminCoupon,
-  AdminUserItem,
-  ModerationDealItem,
-  ModerationFilter,
-  ModerationStatus,
-  UpsertBrandInput,
-  UpsertCouponInput,
-  UserFilter,
-} from "../types";
+import {
+  createAdminClient,
+  mapAdminError as mapAdminClientError,
+  type AdminCouponRow,
+  type DbError,
+} from "./adminClient";
 
 type BrandRow = Database["public"]["Tables"]["brands"]["Row"];
 type CategoryRow = Database["public"]["Tables"]["categories"]["Row"];
-type AdminCouponRow = Database["public"]["Tables"]["coupons"]["Row"] & {
+type CouponQueryRow = Database["public"]["Tables"]["coupons"]["Row"] & {
   brands: Pick<BrandRow, "name" | "logo_url" | "logo_background">;
   categories: Pick<CategoryRow, "emoji" | "label">;
 };
@@ -41,303 +35,67 @@ const ADMIN_COUPON_SELECT = `
   categories!coupons_category_id_fkey ( emoji, label )
 `;
 
-export function mapAdminError(
-  error: { code?: string; message?: string },
-  fallback: string,
-): Error {
-  const msg = (error.message ?? "").toLowerCase();
-
-  if (error.code === "42501") {
-    if (msg.includes("cannot ban an admin")) {
-      return new Error(adminMessages.errors.cannotBanAdmin);
-    }
-    return new Error(adminMessages.errors.noAdminPermission);
-  }
-  if (msg.includes("cannot change your own ban")) {
-    return new Error(adminMessages.errors.cannotBanSelf);
-  }
-  if (error.code === "23505") {
-    return new Error(adminMessages.errors.duplicateEntry);
-  }
-  if (error.code === "23503") {
-    if (msg.includes("coupons_brand_id_fkey")) {
-      return new Error(adminMessages.errors.brandHasCoupons);
-    }
-    return new Error(adminMessages.errors.foreignKeyViolation);
-  }
-  if (error.code === "23514" && msg.includes("coupons_check")) {
-    return new Error(adminMessages.errors.invalidOldPrice);
-  }
-  if (msg.includes("a reason is required when rejecting a deal")) {
-    return new Error(adminMessages.errors.rejectReasonRequired);
-  }
-  if (error.code === "22023") {
-    return new Error(adminMessages.errors.invalidOperationData);
-  }
-
-  return new Error(fallback);
+export function mapAdminError(error: DbError, fallback: string): Error {
+  return mapAdminClientError(error, fallback, adminMessages.errors);
 }
 
-export async function listModerationDeals(
-  filter: ModerationFilter,
-): Promise<ModerationDealItem[]> {
-  const { data, error } = await supabase.rpc("admin_list_moderation_deals", {
-    p_filter: filter,
-    p_limit: 50,
-    p_offset: 0,
-  });
+const adminClient = createAdminClient({
+  errors: adminMessages.errors,
+  resolveImageUrl: resolveDealImageUrl,
+  onDealModerated: clearLiveDealsCache,
+  listModerationDealsRpc: (args) =>
+    supabase.rpc("admin_list_moderation_deals", args),
+  moderateDealRpc: (args) => supabase.rpc("admin_moderate_deal", args),
+  listUsersRpc: (args) => supabase.rpc("admin_list_users", args),
+  setUserBanRpc: (args) => supabase.rpc("admin_set_user_ban", args),
+  setUserVerifiedRpc: (args) => supabase.rpc("admin_set_user_verified", args),
+  listCategoriesQuery: () =>
+    supabase.from("categories").select("id, label, emoji").order("label"),
+  listBrandsQuery: () =>
+    supabase
+      .from("brands")
+      .select("id, name, logo_url, logo_background, created_at")
+      .order("name"),
+  upsertBrandQuery: (id, payload) =>
+    (id
+      ? supabase.from("brands").update(payload).eq("id", id)
+      : supabase.from("brands").insert(payload)
+    )
+      .select("id")
+      .single(),
+  deleteBrandQuery: (brandId) =>
+    supabase.from("brands").delete().eq("id", brandId),
+  listCouponsQuery: () =>
+    supabase
+      .from("coupons")
+      .select(ADMIN_COUPON_SELECT)
+      .order("created_at", { ascending: false })
+      .overrideTypes<CouponQueryRow[], { merge: false }>() as PromiseLike<{
+      data: AdminCouponRow[] | null;
+      error: DbError | null;
+    }>,
+  upsertCouponQuery: (id, payload) =>
+    (id
+      ? supabase.from("coupons").update(payload).eq("id", id)
+      : supabase.from("coupons").insert(payload)
+    )
+      .select("id")
+      .single(),
+  deleteCouponQuery: (couponId) =>
+    supabase.from("coupons").delete().eq("id", couponId),
+});
 
-  if (error) {
-    console.error("[adminService] listModerationDeals failed:", error.message);
-    throw mapAdminError(error, adminMessages.errors.loadModerationFailed);
-  }
-
-  return (data ?? []).map((row) => ({
-    id: row.id,
-    title: row.title,
-    description: row.description ?? null,
-    price: row.price ?? null,
-    oldPrice: row.old_price ?? null,
-    discountLabel: row.discount_label ?? null,
-    couponCode: row.coupon_code ?? null,
-    imageUrl: resolveDealImageUrl(row.image_url),
-    validUntil: row.valid_until ?? null,
-    moderationStatus: row.moderation_status,
-    rejectionReason: row.rejection_reason ?? null,
-    confirmations: row.confirmations,
-    denials: row.denials,
-    createdAt: row.created_at,
-    moderatedAt: row.moderated_at ?? null,
-    locationName: row.location_name,
-    locationAddress: row.location_address ?? null,
-    categoryId: row.category_id,
-    categoryLabel: row.category_label,
-    categoryEmoji: row.category_emoji,
-    authorId: row.author_id ?? null,
-    authorUsername: row.author_username ?? null,
-    authorIsBanned: Boolean(row.author_is_banned),
-    reportsCount: row.reports_count ?? 0,
-    reportReasons: row.report_reasons ?? [],
-  }));
-}
-
-export async function moderateDeal(
-  dealId: string,
-  decision: "approve" | "reject",
-  reason?: string,
-): Promise<ModerationStatus> {
-  const { data, error } = await supabase.rpc("admin_moderate_deal", {
-    p_deal_id: dealId,
-    p_decision: decision,
-    p_reason: reason?.trim() || undefined,
-  });
-
-  if (error) {
-    console.error("[adminService] moderateDeal failed:", error.message);
-    throw mapAdminError(error, adminMessages.errors.moderateDealFailed);
-  }
-
-  clearLiveDealsCache();
-  return data;
-}
-
-export async function listUsers(
-  query: string,
-  filter: UserFilter,
-): Promise<AdminUserItem[]> {
-  const { data, error } = await supabase.rpc("admin_list_users", {
-    p_query: query.trim() || undefined,
-    p_filter: filter,
-    p_limit: 50,
-    p_offset: 0,
-  });
-
-  if (error) {
-    console.error("[adminService] listUsers failed:", error.message);
-    throw mapAdminError(error, adminMessages.errors.loadUsersFailed);
-  }
-
-  return (data ?? []).map((row) => ({
-    id: row.id,
-    username: row.username ?? "bez_nazwy",
-    isAdmin: row.is_admin,
-    isVerified: row.is_verified,
-    isBanned: row.is_banned,
-    banReason: row.ban_reason ?? null,
-    bannedAt: row.banned_at ?? null,
-    lappsyBalance: row.lappsy_balance,
-    createdAt: row.created_at,
-    dealsCount: row.deals_count ?? 0,
-  }));
-}
-
-export async function setUserBan(
-  userId: string,
-  isBanned: boolean,
-  reason?: string,
-): Promise<void> {
-  const { error } = await supabase.rpc("admin_set_user_ban", {
-    p_user_id: userId,
-    p_is_banned: isBanned,
-    p_reason: isBanned ? reason?.trim() || undefined : undefined,
-  });
-
-  if (error) {
-    console.error("[adminService] setUserBan failed:", error.message);
-    throw mapAdminError(
-      error,
-      isBanned
-        ? adminMessages.errors.banUserFailed
-        : adminMessages.errors.unbanUserFailed,
-    );
-  }
-}
-
-export async function setUserVerified(
-  userId: string,
-  isVerified: boolean,
-): Promise<void> {
-  const { error } = await supabase.rpc("admin_set_user_verified", {
-    p_user_id: userId,
-    p_is_verified: isVerified,
-  });
-
-  if (error) {
-    console.error("[adminService] setUserVerified failed:", error.message);
-    throw mapAdminError(error, adminMessages.errors.toggleVerifiedFailed);
-  }
-}
-
-export async function listCategories(): Promise<AdminCategoryOption[]> {
-  const { data, error } = await supabase
-    .from("categories")
-    .select("id, label, emoji")
-    .order("label");
-
-  if (error) {
-    console.error("[adminService] listCategories failed:", error.message);
-    throw new Error(adminMessages.errors.loadCategoriesFailed);
-  }
-
-  return data ?? [];
-}
-
-export async function listBrands(): Promise<AdminBrand[]> {
-  const { data, error } = await supabase
-    .from("brands")
-    .select("id, name, logo_url, logo_background, created_at")
-    .order("name");
-
-  if (error) {
-    console.error("[adminService] listBrands failed:", error.message);
-    throw mapAdminError(error, adminMessages.errors.loadBrandsFailed);
-  }
-
-  return (data ?? []).map((row) => ({
-    id: row.id,
-    name: row.name,
-    logoUrl: row.logo_url,
-    logoBackground: row.logo_background,
-    createdAt: row.created_at,
-  }));
-}
-
-export async function upsertBrand(input: UpsertBrandInput): Promise<string> {
-  const payload = {
-    name: input.name.trim(),
-    logo_url: input.logoUrl.trim(),
-    logo_background: input.logoBackground?.trim() || null,
-  };
-
-  const query = input.id
-    ? supabase.from("brands").update(payload).eq("id", input.id)
-    : supabase.from("brands").insert(payload);
-
-  const { data, error } = await query.select("id").single();
-
-  if (error) {
-    console.error("[adminService] upsertBrand failed:", error.message);
-    throw mapAdminError(error, adminMessages.errors.saveBrandFailed);
-  }
-
-  return data.id;
-}
-
-export async function deleteBrand(brandId: string): Promise<void> {
-  const { error } = await supabase.from("brands").delete().eq("id", brandId);
-
-  if (error) {
-    console.error("[adminService] deleteBrand failed:", error.message);
-    throw mapAdminError(error, adminMessages.errors.deleteBrandFailed);
-  }
-}
-
-export async function listCoupons(): Promise<AdminCoupon[]> {
-  const { data, error } = await supabase
-    .from("coupons")
-    .select(ADMIN_COUPON_SELECT)
-    .order("created_at", { ascending: false })
-    .overrideTypes<AdminCouponRow[], { merge: false }>();
-
-  if (error) {
-    console.error("[adminService] listCoupons failed:", error.message);
-    throw mapAdminError(error, adminMessages.errors.loadCouponsFailed);
-  }
-
-  return (data ?? []).map((row) => ({
-    id: row.id,
-    brandId: row.brand_id,
-    brandName: row.brands.name,
-    brandLogoUrl: row.brands.logo_url,
-    brandLogoBackground: row.brands.logo_background,
-    categoryId: row.category_id,
-    categoryLabel: row.categories.label,
-    categoryEmoji: row.categories.emoji,
-    title: row.title,
-    description: row.description,
-    price: row.price,
-    oldPrice: row.old_price,
-    discountLabel: row.discount_label,
-    validUntil: row.valid_until,
-    code: row.code,
-    qrCode: row.qr_code,
-    createdAt: row.created_at,
-  }));
-}
-
-export async function upsertCoupon(input: UpsertCouponInput): Promise<string> {
-  const payload = {
-    brand_id: input.brandId,
-    category_id: input.categoryId,
-    title: input.title.trim(),
-    description: input.description?.trim() || null,
-    price: input.price ?? null,
-    old_price: input.oldPrice ?? null,
-    discount_label: input.discountLabel?.trim() || null,
-    valid_until: input.validUntil ?? null,
-    code: input.code?.trim() || null,
-    qr_code: input.qrCode?.trim() || null,
-  };
-
-  const query = input.id
-    ? supabase.from("coupons").update(payload).eq("id", input.id)
-    : supabase.from("coupons").insert(payload);
-
-  const { data, error } = await query.select("id").single();
-
-  if (error) {
-    console.error("[adminService] upsertCoupon failed:", error.message);
-    throw mapAdminError(error, adminMessages.errors.saveCouponFailed);
-  }
-
-  return data.id;
-}
-
-export async function deleteCoupon(couponId: string): Promise<void> {
-  const { error } = await supabase.from("coupons").delete().eq("id", couponId);
-
-  if (error) {
-    console.error("[adminService] deleteCoupon failed:", error.message);
-    throw mapAdminError(error, adminMessages.errors.deleteCouponFailed);
-  }
-}
+export const {
+  listModerationDeals,
+  moderateDeal,
+  listUsers,
+  setUserBan,
+  setUserVerified,
+  listCategories,
+  listBrands,
+  upsertBrand,
+  deleteBrand,
+  listCoupons,
+  upsertCoupon,
+  deleteCoupon,
+} = adminClient;
