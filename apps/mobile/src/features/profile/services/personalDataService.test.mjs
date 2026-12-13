@@ -15,6 +15,19 @@ registerHooks({
     if (specifier === "@/lib/supabase") {
       return { url: "mock:personal-data-supabase", shortCircuit: true };
     }
+    if (specifier === "@/messages") {
+      return {
+        url: new URL("../../../messages/index.ts", import.meta.url).href,
+        shortCircuit: true,
+      };
+    }
+    if (
+      specifier.startsWith("./") &&
+      !specifier.endsWith(".ts") &&
+      context.parentURL?.endsWith("/messages/index.ts")
+    ) {
+      return nextResolve(`${specifier}.ts`, context);
+    }
     return nextResolve(specifier, context);
   },
   load(url, context, nextLoad) {
