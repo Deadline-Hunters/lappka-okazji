@@ -16,13 +16,9 @@ import { colors, spacing } from "@/theme";
 
 import { CouponCard } from "./components/CouponCard";
 import { CouponQrModal } from "./components/CouponQrModal";
+import { couponSearchFields, matchesCouponFilter } from "./filters";
 import { fetchCoupons } from "./services/couponService";
-import {
-  COUPON_FILTERS,
-  isEndingSoon,
-  type Coupon,
-  type CouponFilter,
-} from "./types";
+import { COUPON_FILTERS, type Coupon, type CouponFilter } from "./types";
 
 type ToastState = {
   id: number;
@@ -92,34 +88,11 @@ export function CouponsScreen() {
 
   const filteredCoupons = useMemo(
     () =>
-      coupons.filter((coupon) => {
-        const matchesSearch = matchesQuery(
-          [
-            coupon.brandName,
-            coupon.title,
-            coupon.description,
-            coupon.categoryLabel,
-            coupon.discountLabel,
-            coupon.code,
-            coupon.qrCode,
-          ],
-          searchQuery,
-        );
-        if (!matchesSearch) {
-          return false;
-        }
-
-        switch (filter) {
-          case "ending_soon":
-            return isEndingSoon(coupon);
-          case "code":
-            return Boolean(coupon.code);
-          case "qr":
-            return Boolean(coupon.qrCode);
-          default:
-            return true;
-        }
-      }),
+      coupons.filter(
+        (coupon) =>
+          matchesQuery(couponSearchFields(coupon), searchQuery) &&
+          matchesCouponFilter(coupon, filter),
+      ),
     [coupons, searchQuery, filter],
   );
 

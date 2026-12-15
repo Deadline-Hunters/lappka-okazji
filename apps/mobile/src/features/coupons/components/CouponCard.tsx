@@ -7,6 +7,7 @@ import { Card } from "@/components/Card";
 import { PriceTag } from "@/components/PriceTag";
 import { colors, radius, spacing } from "@/theme";
 
+import { formatValidity } from "../format";
 import type { Coupon } from "../types";
 
 type Props = {
@@ -15,17 +16,6 @@ type Props = {
   onShowQr?: (coupon: Coupon) => void;
   onDetailsPress?: (coupon: Coupon) => void;
 };
-
-function formatValidity(validUntil?: string) {
-  if (!validUntil) return null;
-
-  const date = new Date(validUntil);
-  if (Number.isNaN(date.getTime())) return null;
-
-  const day = `${date.getDate()}`.padStart(2, "0");
-  const month = `${date.getMonth() + 1}`.padStart(2, "0");
-  return `Ważne do ${day}.${month}`;
-}
 
 type CodeRowProps = {
   code: string;
