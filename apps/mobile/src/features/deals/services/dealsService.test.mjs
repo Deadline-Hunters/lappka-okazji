@@ -159,6 +159,8 @@ function makeRpcQuery(result, recorded = {}) {
   };
 }
 
+const STORE_LOCATION_ID = "6f9619ff-8b86-4d11-b42d-00c04fc964ff";
+
 function makeByIdChain(result, recorded = {}) {
   const chain = {
     select(cols) {
@@ -343,11 +345,14 @@ test("fetchDealById skips DB for invalid UUIDs and queries & maps valid UUIDs", 
             created_at: "2026-12-10T10:00:00.000Z",
             confirmations: 2,
             denials: 0,
+            location_id: STORE_LOCATION_ID,
+            brand_id: null,
             locations: {
               name: "Sklep Centrum",
               address: null,
               location: { type: "Point", coordinates: [19.94, 50.06] },
             },
+            brands: null,
           },
           error: null,
         },
@@ -366,6 +371,9 @@ test("fetchDealById skips DB for invalid UUIDs and queries & maps valid UUIDs", 
     description: undefined,
     storeName: "Sklep Centrum",
     address: "",
+    locationId: STORE_LOCATION_ID,
+    brandId: undefined,
+    brandName: undefined,
     category: "inne",
     location: { latitude: 50.06, longitude: 19.94 },
     price: 0,
@@ -408,12 +416,16 @@ test("fetchDealById handles missing row, missing location, invalid PostGIS point
           created_at: "2026-12-10T10:00:00.000Z",
           confirmations: 0,
           denials: 0,
+          location_id: null,
+          brand_id: null,
           locations: null,
+          brands: null,
         },
         error: null,
       }),
   });
   assert.equal(await fetchDealById(validUuid), null);
+  assert.equal(logged.length, 1);
 
   setSupabaseMock({
     from: () =>
@@ -432,17 +444,20 @@ test("fetchDealById handles missing row, missing location, invalid PostGIS point
           created_at: "2026-12-10T10:00:00.000Z",
           confirmations: 0,
           denials: 0,
+          location_id: STORE_LOCATION_ID,
+          brand_id: null,
           locations: {
             name: "Sklep",
             address: null,
             location: "INVALID_POINT",
           },
+          brands: null,
         },
         error: null,
       }),
   });
   assert.equal(await fetchDealById(validUuid), null);
-  assert.equal(logged.length, 1);
+  assert.equal(logged.length, 2);
 
   // Real DB error logs and throws generic Polish message
   setSupabaseMock({
@@ -458,7 +473,7 @@ test("fetchDealById handles missing row, missing location, invalid PostGIS point
       err.message === dealsMessages.errors.loadDetailsFailed &&
       !err.message.includes("secret relation"),
   );
-  assert.equal(logged.length, 2);
+  assert.equal(logged.length, 3);
 
   // Aborted request throws generic Polish message without logging error
   const abortedController = new AbortController();
@@ -467,5 +482,5 @@ test("fetchDealById handles missing row, missing location, invalid PostGIS point
     fetchDealById(validUuid, { signal: abortedController.signal }),
     (err) => err.message === dealsMessages.errors.loadDetailsFailed,
   );
-  assert.equal(logged.length, 2);
+  assert.equal(logged.length, 3);
 });
