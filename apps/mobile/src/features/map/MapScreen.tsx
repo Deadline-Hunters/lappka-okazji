@@ -20,7 +20,7 @@ import {
   type CategoryFilter,
 } from "@/features/deals/categories";
 import { useDealsInteraction } from "@/features/deals/deals-interaction";
-import type { Deal } from "@/features/deals/types";
+import { dealDisplayKey, type Deal } from "@/features/deals/types";
 import { DEFAULT_CENTER } from "@/lib/geo";
 import { colors, radius, spacing } from "@/theme";
 
@@ -56,7 +56,7 @@ export function MapScreen() {
     shouldFitResults,
     filterKey,
   } = useMapDeals();
-  const [selectedDealId, setSelectedDealId] = useState<string | null>(null);
+  const [selectedDealKey, setSelectedDealKey] = useState<string | null>(null);
   const [filtersVisible, setFiltersVisible] = useState(false);
   const { votes, toggleVote } = useDealsInteraction();
   const requireAccount = useRequireAccount();
@@ -64,7 +64,8 @@ export function MapScreen() {
 
   // A deal hidden by the search or the category filter also closes its card.
   const selectedDeal =
-    visibleDeals.find((deal) => deal.id === selectedDealId) ?? null;
+    visibleDeals.find((deal) => dealDisplayKey(deal) === selectedDealKey) ??
+    null;
 
   useFitResults(shouldFitResults, filterKey, visibleDeals, showResults);
 
@@ -72,7 +73,7 @@ export function MapScreen() {
     (deal: Deal) => {
       // An opened deal wins over the first jump to the user's position.
       hasCenteredOnUser.current = true;
-      setSelectedDealId(deal.id);
+      setSelectedDealKey(dealDisplayKey(deal));
       flyTo(deal.location, USER_ZOOM);
     },
     [flyTo],
@@ -98,8 +99,8 @@ export function MapScreen() {
   const handleMarkerPress = useCallback(
     async (id: string) => {
       Keyboard.dismiss();
-      setSelectedDealId(id);
-      const deal = deals.find((item) => item.id === id);
+      setSelectedDealKey(id);
+      const deal = deals.find((item) => dealDisplayKey(item) === id);
       if (deal) flyTo(deal.location);
     },
     [deals, flyTo],
@@ -107,7 +108,7 @@ export function MapScreen() {
 
   const handleMapPress = useCallback(async () => {
     Keyboard.dismiss();
-    setSelectedDealId(null);
+    setSelectedDealKey(null);
   }, []);
 
   const handleCategorySelect = useCallback(
@@ -163,7 +164,7 @@ export function MapScreen() {
           initialCenter={DEFAULT_CENTER}
           markers={markers}
           userLocation={location}
-          selectedMarkerId={selectedDeal?.id ?? null}
+          selectedMarkerId={selectedDeal ? dealDisplayKey(selectedDeal) : null}
           camera={camera}
           onMarkerPress={handleMarkerPress}
           onMapPress={handleMapPress}
@@ -236,7 +237,10 @@ export function MapScreen() {
                 onPress={() =>
                   router.push({
                     pathname: "/deals/[id]",
-                    params: { id: selectedDeal.id },
+                    params: {
+                      id: selectedDeal.id,
+                      locationId: selectedDeal.locationId,
+                    },
                   })
                 }
                 style={styles.previewImageCard}
@@ -259,7 +263,10 @@ export function MapScreen() {
               onPress={() =>
                 router.push({
                   pathname: "/deals/[id]",
-                  params: { id: selectedDeal.id },
+                  params: {
+                    id: selectedDeal.id,
+                    locationId: selectedDeal.locationId,
+                  },
                 })
               }
             />

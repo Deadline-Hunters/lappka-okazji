@@ -20,7 +20,7 @@ function approxDistanceMeters(a, b) {
   return Math.hypot(latDiff, lngDiff);
 }
 
-function makeDeal(id, title = `Deal ${id}`) {
+function makeDeal(id, title = `Deal ${id}`, overrides = {}) {
   return {
     id,
     title,
@@ -32,6 +32,7 @@ function makeDeal(id, title = `Deal ${id}`) {
     createdAt: "2026-12-08T12:00:00.000Z",
     confirmations: 0,
     denials: 0,
+    ...overrides,
   };
 }
 
@@ -338,6 +339,70 @@ test("clear and recordSubmittedDeal invalidate older in-flight requests", async 
 
   assert.deepEqual(cache.getState(), {
     deals: [submittedDeal],
+    isLoading: false,
+    error: null,
+  });
+});
+
+test("fetched chain branches with the same deal id are kept separate", async () => {
+  const cache = createDealsCache();
+  const branchA = makeDeal("chain", "Chain", { locationId: "branch-a" });
+  const branchB = makeDeal("chain", "Chain", { locationId: "branch-b" });
+
+  const result = await cache.fetch(CENTER_A, {
+    minRefetchDistanceMeters: MIN_REFETCH_DISTANCE_METERS,
+    distanceInMeters: approxDistanceMeters,
+    load: async () => [branchA, branchB],
+    errorMessage: ERROR_MESSAGE,
+  });
+
+  assert.deepEqual(result, [branchA, branchB]);
+  assert.deepEqual(cache.getState(), {
+    deals: [branchA, branchB],
+    isLoading: false,
+    error: null,
+  });
+});
+
+test("recordSubmittedDeal replaces only its own branch", async () => {
+  const cache = createDealsCache();
+  const branchA = makeDeal("chain", "Chain A", { locationId: "branch-a" });
+  const branchB = makeDeal("chain", "Chain B", { locationId: "branch-b" });
+
+  await cache.fetch(CENTER_A, {
+    minRefetchDistanceMeters: MIN_REFETCH_DISTANCE_METERS,
+    distanceInMeters: approxDistanceMeters,
+    load: async () => [branchA, branchB],
+    errorMessage: ERROR_MESSAGE,
+  });
+
+  const updatedA = { ...branchA, title: "Updated A" };
+  cache.recordSubmittedDeal(updatedA);
+
+  assert.deepEqual(cache.getState(), {
+    deals: [updatedA, branchB],
+    isLoading: false,
+    error: null,
+  });
+});
+
+test("a submitted custom location yields to the fetched location id", async () => {
+  const cache = createDealsCache();
+  const optimistic = makeDeal("custom", "Custom", { locationId: undefined });
+  const persisted = makeDeal("custom", "Custom", { locationId: "loc-1" });
+
+  cache.recordSubmittedDeal(optimistic);
+  assert.deepEqual(cache.getState().deals, [optimistic]);
+
+  await cache.fetch(CENTER_A, {
+    minRefetchDistanceMeters: MIN_REFETCH_DISTANCE_METERS,
+    distanceInMeters: approxDistanceMeters,
+    load: async () => [persisted],
+    errorMessage: ERROR_MESSAGE,
+  });
+
+  assert.deepEqual(cache.getState(), {
+    deals: [persisted],
     isLoading: false,
     error: null,
   });

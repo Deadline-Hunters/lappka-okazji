@@ -54,6 +54,9 @@ export function DealCard({
               </Text>
               <View style={styles.badgesWrapper}>
                 <Badge label={category.label} tone="accent" />
+                {deal.brandName ? (
+                  <Badge label={`Sieć ${deal.brandName}`} tone="muted" />
+                ) : null}
                 {deal.badgeText ? <Badge label={deal.badgeText} /> : null}
                 <IconButton
                   icon={isBookmarked ? "bookmark" : "bookmark-outline"}

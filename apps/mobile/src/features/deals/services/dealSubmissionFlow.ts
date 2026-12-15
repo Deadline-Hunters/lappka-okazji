@@ -11,6 +11,7 @@ export type SubmitDealRpcArgs = {
   p_location_longitude?: number;
   p_description?: string;
   p_image_url?: string;
+  p_apply_to_all_stores?: boolean;
 };
 
 export type ExecuteDealSubmissionDeps<TPrepared> = {

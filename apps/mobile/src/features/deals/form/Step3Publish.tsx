@@ -3,6 +3,7 @@ import { Image, StyleSheet, Text, View } from "react-native";
 import { Badge } from "@/components/Badge";
 import { Button } from "@/components/Button";
 import { Card } from "@/components/Card";
+import { Checkbox } from "@/components/Checkbox";
 import { Chip } from "@/components/FilterChips";
 import { TextField } from "@/components/TextField";
 import { formatPrice } from "@/lib/format";
@@ -63,6 +64,8 @@ export function Step3Publish({
   const hasPrice = data.offerMode === "price" && data.price != null;
   const hasDiscount =
     data.offerMode === "discount" && data.discountPercentage != null;
+  const chainBrandName = data.selectedStoreBrandName?.trim() || null;
+  const showChainScope = data.selectedStoreBrandId !== null;
 
   const validityDisplay =
     data.expirationType === "none" || !calculatedExpiration
@@ -154,7 +157,32 @@ export function Step3Publish({
         </Text>
       </View>
 
-      {/* 3. Summary card */}
+      {/* 3. Chain scope */}
+      {showChainScope ? (
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Zasięg oferty</Text>
+          <Text style={styles.sectionSubtitle}>
+            Wybierz, czy oferta dotyczy tylko tego sklepu, czy całej sieci.
+          </Text>
+
+          <Checkbox
+            checked={data.applyToAllChainStores}
+            onChange={(checked) => onChange({ applyToAllChainStores: checked })}
+            label="Dodaj ofertę do wszystkich sklepów w sieci"
+          />
+          <Text style={styles.helperText}>
+            {chainBrandName
+              ? `Oferta będzie dotyczyć wszystkich lokalizacji sieci ${chainBrandName}.`
+              : "Oferta będzie dotyczyć wszystkich lokalizacji tej sieci."}
+          </Text>
+
+          {errors.applyToAllChainStores ? (
+            <Text style={styles.errorText}>{errors.applyToAllChainStores}</Text>
+          ) : null}
+        </View>
+      ) : null}
+
+      {/* 4. Summary card */}
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>Podsumowanie</Text>
         <Text style={styles.sectionSubtitle}>
@@ -239,6 +267,19 @@ export function Step3Publish({
             <Text style={styles.summaryValue}>{validityDisplay}</Text>
           </View>
 
+          {showChainScope ? (
+            <View style={styles.summaryRow}>
+              <Text style={styles.summaryLabel}>Zasięg:</Text>
+              <Text style={styles.summaryValue}>
+                {data.applyToAllChainStores
+                  ? chainBrandName
+                    ? `Cała sieć ${chainBrandName}`
+                    : "Cała sieć"
+                  : "Tylko ten sklep"}
+              </Text>
+            </View>
+          ) : null}
+
           {data.description.trim() ? (
             <View style={styles.summaryRow}>
               <Text style={styles.summaryLabel}>Wskazówka:</Text>
@@ -250,7 +291,7 @@ export function Step3Publish({
         </Card>
       </View>
 
-      {/* 4. Submit button */}
+      {/* 5. Submit button */}
       <View style={styles.submitSection}>
         <Button
           variant="primary"

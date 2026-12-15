@@ -58,6 +58,12 @@ export function DealLocationCard({
         ) : null}
       </View>
 
+      {deal.brandName ? (
+        <Text style={styles.chainNote}>
+          Oferta obowiązuje we wszystkich sklepach sieci {deal.brandName}.
+        </Text>
+      ) : null}
+
       <View style={styles.actionsRow}>
         <Button
           label="Pokaż na mapie"
@@ -110,6 +116,11 @@ const styles = StyleSheet.create({
   meta: {
     fontSize: 13,
     color: colors.textMuted,
+  },
+  chainNote: {
+    fontSize: 13,
+    lineHeight: 19,
+    color: colors.primaryDark,
   },
   actionsRow: {
     flexDirection: "row",

@@ -75,6 +75,13 @@ export function DealHeroCard({ deal, onCopyCode }: Props) {
             </Text>
             <View style={styles.metaLine}>
               <Badge label={category.label} tone="accent" size="sm" />
+              {deal.brandName ? (
+                <Badge
+                  label={`Sieć ${deal.brandName}`}
+                  tone="muted"
+                  size="sm"
+                />
+              ) : null}
               <Text style={styles.timeText} numberOfLines={1}>
                 {formatTimeAgo(deal.createdAt)}
               </Text>

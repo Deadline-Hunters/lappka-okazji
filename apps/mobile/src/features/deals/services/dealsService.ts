@@ -5,7 +5,12 @@ import { DEFAULT_CENTER, distanceInMeters, type LatLng } from "@/lib/geo";
 import { supabase } from "@/lib/supabase";
 import { dealsMessages } from "@/messages";
 
-import { CATEGORIES, type Deal, type DealCategory } from "../types";
+import {
+  CATEGORIES,
+  dealDisplayKey,
+  type Deal,
+  type DealCategory,
+} from "../types";
 import { resolveDealImageUrl } from "./dealImageService";
 import {
   dealsCache,
@@ -25,6 +30,7 @@ type DealsNearRow =
   Database["public"]["Functions"]["deals_near"]["Returns"][number];
 type DealRow = Database["public"]["Tables"]["deals"]["Row"];
 type LocationRow = Database["public"]["Tables"]["locations"]["Row"];
+type BrandRow = Database["public"]["Tables"]["brands"]["Row"];
 type DealByIdRow = Pick<
   DealRow,
   | "id"
@@ -40,8 +46,11 @@ type DealByIdRow = Pick<
   | "created_at"
   | "confirmations"
   | "denials"
+  | "location_id"
+  | "brand_id"
 > & {
   locations: Pick<LocationRow, "name" | "address" | "location"> | null;
+  brands: Pick<BrandRow, "name"> | null;
 };
 
 const DEAL_BY_ID_SELECT = `
@@ -58,7 +67,10 @@ const DEAL_BY_ID_SELECT = `
   created_at,
   confirmations,
   denials,
-  locations!deals_location_id_fkey ( name, address, location )
+  location_id,
+  brand_id,
+  locations!deals_location_id_fkey ( name, address, location ),
+  brands!deals_brand_id_fkey ( name )
 `;
 
 function toDealCategory(categoryId: string): DealCategory {
@@ -81,11 +93,20 @@ type DealFieldsRow = {
   created_at: string;
   confirmations: number;
   denials: number;
+  // Always set: a chain-wide deal is stored once at its reporting store.
+  location_id: string;
+  brand_id: string | null;
+};
+
+type DealScope = {
+  locationId?: string;
+  brandName?: string | null;
 };
 
 function mapDealRow(
   row: DealFieldsRow,
   store: { name: string; address: string | null; location: LatLng },
+  scope: DealScope = {},
 ): Deal {
   return {
     id: row.id,
@@ -93,6 +114,9 @@ function mapDealRow(
     description: row.description ?? undefined,
     storeName: store.name,
     address: store.address ?? "",
+    locationId: scope.locationId ?? row.location_id ?? undefined,
+    brandId: row.brand_id ?? undefined,
+    brandName: scope.brandName ?? undefined,
     category: toDealCategory(row.category_id),
     location: store.location,
     // `null` in DB means no price was specified; PriceTag checks `price != null` and shows `0` as "Gratis".
@@ -110,14 +134,18 @@ function mapDealRow(
 
 // Also used by the map for `deals_in_bounds` rows, which have the same columns (KAN-61).
 export function mapDealsNearRow(row: DealsNearRow): Deal {
-  return mapDealRow(row, {
-    name: row.location_name,
-    address: row.address,
-    location: {
-      latitude: row.latitude,
-      longitude: row.longitude,
+  return mapDealRow(
+    { ...row, brand_id: row.deal_brand_id },
+    {
+      name: row.location_name,
+      address: row.address,
+      location: {
+        latitude: row.latitude,
+        longitude: row.longitude,
+      },
     },
-  });
+    { locationId: row.location_id, brandName: row.deal_brand_name },
+  );
 }
 
 /**
@@ -211,13 +239,82 @@ export function useLiveDeals(center?: LatLng | null) {
   };
 }
 
+type DisplayLocation = {
+  id: string;
+  name: string;
+  address: string | null;
+  location: LatLng;
+  brand_id: string | null;
+};
+
+type BranchLocationRow = Pick<
+  LocationRow,
+  "id" | "name" | "address" | "location" | "brand_id"
+>;
+
+/**
+ * Loads the branch a chain deal was opened from. The caller only uses it when
+ * it belongs to the deal's brand, so a stale or hand-edited `locationId` cannot
+ * move a deal to an unrelated store.
+ */
+async function fetchBranchLocation(
+  locationId: string,
+  signal?: AbortSignal,
+): Promise<DisplayLocation | null> {
+  if (!UUID_REGEX.test(locationId)) {
+    return null;
+  }
+
+  let query = supabase
+    .from("locations")
+    .select("id, name, address, location, brand_id")
+    .eq("id", locationId);
+
+  if (signal) {
+    query = query.abortSignal(signal);
+  }
+
+  const { data, error } = await query
+    .maybeSingle()
+    .overrideTypes<BranchLocationRow, { merge: false }>();
+
+  if (error) {
+    if (signal?.aborted) {
+      throw error;
+    }
+    console.error("[dealsService] Failed to fetch deal branch:", error);
+    return null;
+  }
+
+  if (!data) {
+    return null;
+  }
+
+  const coords = parsePostgisPoint(data.location);
+  if (!coords) {
+    console.error(
+      "[dealsService] Failed to parse deal branch location:",
+      data.id,
+    );
+    return null;
+  }
+
+  return {
+    id: data.id,
+    name: data.name,
+    address: data.address,
+    location: coords,
+    brand_id: data.brand_id,
+  };
+}
+
 /**
  * Fetches a single deal by ID from Supabase (used when opening details directly
  * or when the deal is outside the cached list).
  */
 export async function fetchDealById(
   dealId: string,
-  options?: { signal?: AbortSignal },
+  options?: { signal?: AbortSignal; locationId?: string },
 ): Promise<Deal | null> {
   if (!UUID_REGEX.test(dealId)) {
     return null;
@@ -246,46 +343,96 @@ export async function fetchDealById(
     throw new Error(dealsMessages.errors.loadDetailsFailed);
   }
 
-  if (!data || !data.locations) {
+  if (!data) {
     return null;
   }
 
-  const coords = parsePostgisPoint(data.locations.location);
-  if (!coords) {
-    console.error("[dealsService] Failed to parse deal location:", data.id);
+  let displayed: DisplayLocation | null = null;
+
+  if (data.locations && data.location_id) {
+    const coords = parsePostgisPoint(data.locations.location);
+    if (coords) {
+      displayed = {
+        id: data.location_id,
+        name: data.locations.name,
+        address: data.locations.address,
+        location: coords,
+        brand_id: null,
+      };
+    }
+  }
+
+  const requestedBranchId = options?.locationId;
+  if (
+    requestedBranchId &&
+    data.brand_id &&
+    requestedBranchId !== data.location_id
+  ) {
+    const branch = await fetchBranchLocation(
+      requestedBranchId,
+      options?.signal,
+    );
+    if (branch && branch.brand_id === data.brand_id) {
+      displayed = branch;
+    }
+  }
+
+  if (!displayed) {
+    console.error("[dealsService] Deal has no displayable location:", data.id);
     return null;
   }
 
-  return mapDealRow(data, {
-    name: data.locations.name,
-    address: data.locations.address,
-    location: coords,
-  });
+  return mapDealRow(
+    data,
+    {
+      name: displayed.name,
+      address: displayed.address,
+      location: displayed.location,
+    },
+    {
+      locationId: displayed.id,
+      brandName: data.brands?.name ?? null,
+    },
+  );
 }
 
 type DealByIdState = {
   dealId: string | null;
+  locationId: string | null;
   deal: Deal | null;
   isLoading: boolean;
   error: string | null;
 };
 
+function findCachedDeal(
+  deals: readonly Deal[],
+  dealId: string,
+  locationId?: string,
+): Deal | null {
+  if (locationId) {
+    const key = dealDisplayKey({ id: dealId, locationId });
+    return deals.find((deal) => dealDisplayKey(deal) === key) ?? null;
+  }
+  return deals.find((deal) => deal.id === dealId) ?? null;
+}
+
 /**
  * Returns a single deal by ID, reading from the live cache immediately when
  * available and falling back to a direct Supabase query.
  */
-export function useDealById(dealId: string | undefined) {
+export function useDealById(dealId: string | undefined, locationId?: string) {
   const liveDealsState = useSyncExternalStore(
     subscribeDeals,
     getLiveDealsState,
     getLiveDealsState,
   );
   const cachedDeal = dealId
-    ? (liveDealsState.deals.find((item) => item.id === dealId) ?? null)
+    ? findCachedDeal(liveDealsState.deals, dealId, locationId)
     : null;
 
   const [remoteState, setRemoteState] = useState<DealByIdState>({
     dealId: null,
+    locationId: null,
     deal: null,
     isLoading: Boolean(dealId && !cachedDeal),
     error: null,
@@ -303,12 +450,24 @@ export function useDealById(dealId: string | undefined) {
 
     let active = true;
     const controller = new AbortController();
-    setRemoteState({ dealId, deal: null, isLoading: true, error: null });
+    setRemoteState({
+      dealId,
+      locationId: locationId ?? null,
+      deal: null,
+      isLoading: true,
+      error: null,
+    });
 
-    fetchDealById(dealId, { signal: controller.signal })
+    fetchDealById(dealId, { signal: controller.signal, locationId })
       .then((deal) => {
         if (!active || controller.signal.aborted) return;
-        setRemoteState({ dealId, deal, isLoading: false, error: null });
+        setRemoteState({
+          dealId,
+          locationId: locationId ?? null,
+          deal,
+          isLoading: false,
+          error: null,
+        });
       })
       .catch((err) => {
         if (!active || controller.signal.aborted) return;
@@ -318,6 +477,7 @@ export function useDealById(dealId: string | undefined) {
             : dealsMessages.errors.loadDetailsFallback;
         setRemoteState({
           dealId,
+          locationId: locationId ?? null,
           deal: null,
           isLoading: false,
           error: message,
@@ -328,7 +488,7 @@ export function useDealById(dealId: string | undefined) {
       active = false;
       controller.abort();
     };
-  }, [dealId, cachedDeal, reloadKey]);
+  }, [dealId, locationId, cachedDeal, reloadKey]);
 
   if (cachedDeal) {
     return {
@@ -348,7 +508,9 @@ export function useDealById(dealId: string | undefined) {
     };
   }
 
-  const isCurrentDeal = remoteState.dealId === dealId;
+  const isCurrentDeal =
+    remoteState.dealId === dealId &&
+    remoteState.locationId === (locationId ?? null);
 
   return {
     deal: isCurrentDeal ? remoteState.deal : null,

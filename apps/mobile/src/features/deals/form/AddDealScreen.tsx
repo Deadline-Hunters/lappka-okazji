@@ -91,6 +91,7 @@ export function AddDealScreen() {
     formData.selectedStoreId !== null ||
     formData.storeName.trim() !== "" ||
     formData.storeAddress.trim() !== "" ||
+    formData.applyToAllChainStores ||
     formData.expirationType !== "today" ||
     formData.description.trim() !== "";
 

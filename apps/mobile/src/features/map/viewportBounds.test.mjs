@@ -6,6 +6,7 @@ import {
   containsBounds,
   containsPoint,
   isValidBounds,
+  mergeDealsInArea,
   needsFetch,
   padBounds,
   roundBounds,
@@ -90,4 +91,56 @@ test("needsFetch: float noise on a truncated area doesn't refetch once rounded",
     east: 20.0,
   };
   assert.equal(needsFetch(loaded, roundBounds(noisy)), false);
+});
+
+const point = { latitude: 50.05, longitude: 19.95 };
+
+function makeDeal(id, locationId, title = `Deal ${id}`) {
+  return { id, locationId, title, location: point };
+}
+
+test("mergeDealsInArea keeps one copy of the same deal per branch", () => {
+  const branchA = makeDeal("chain", "branch-a", "A");
+  const branchB = makeDeal("chain", "branch-b", "B");
+
+  const merged = mergeDealsInArea([branchA], view, [branchB]);
+  assert.deepEqual(merged, [branchA, branchB]);
+});
+
+test("mergeDealsInArea treats missing locationId as its own key", () => {
+  const custom = makeDeal("custom", undefined, "Custom");
+  const located = makeDeal("custom", "branch-a", "Located");
+
+  const merged = mergeDealsInArea([custom], view, [located]);
+  assert.deepEqual(merged, [custom, located]);
+});
+
+test("mergeDealsInArea lets a loaded branch win over the same branch", () => {
+  const loaded = makeDeal("chain", "branch-a", "Loaded");
+  const extra = makeDeal("chain", "branch-a", "Live");
+
+  const merged = mergeDealsInArea([loaded], view, [extra]);
+  assert.deepEqual(merged, [loaded]);
+});
+
+test("mergeDealsInArea drops extra deals outside the loaded area", () => {
+  const inside = {
+    ...makeDeal("inside", "branch-a"),
+    location: point,
+  };
+  const outside = {
+    ...makeDeal("outside", "branch-b"),
+    location: { latitude: 51, longitude: 21 },
+  };
+
+  const merged = mergeDealsInArea([], view, [inside, outside]);
+  assert.deepEqual(merged, [inside]);
+});
+
+test("mergeDealsInArea accepts a custom display key", () => {
+  const first = makeDeal("chain", "branch-a", "First");
+  const second = makeDeal("chain", "branch-b", "Second");
+
+  const merged = mergeDealsInArea([first], view, [second], (deal) => deal.id);
+  assert.deepEqual(merged, [first]);
 });

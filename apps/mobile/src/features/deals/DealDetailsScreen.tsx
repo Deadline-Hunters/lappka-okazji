@@ -40,10 +40,14 @@ type ToastState = {
 };
 
 export function DealDetailsScreen() {
-  const { id } = useLocalSearchParams<{ id?: string | string[] }>();
+  const { id, locationId } = useLocalSearchParams<{
+    id?: string | string[];
+    locationId?: string | string[];
+  }>();
   const dealId = Array.isArray(id) ? id[0] : id;
+  const branchId = Array.isArray(locationId) ? locationId[0] : locationId;
 
-  const { deal, isLoading, error, reload } = useDealById(dealId);
+  const { deal, isLoading, error, reload } = useDealById(dealId, branchId);
 
   const { location: userLocation } = useUserLocation();
   const requireAccount = useRequireAccount();
@@ -142,6 +146,7 @@ export function DealDetailsScreen() {
       pathname: "/(tabs)",
       params: {
         dealId: deal.id,
+        locationId: deal.locationId,
         focusNonce: String(Date.now()),
       },
     });

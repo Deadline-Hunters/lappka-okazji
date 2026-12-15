@@ -21,6 +21,9 @@ export type DealFormData = {
   selectedStoreId: string | null;
   storeName: string;
   storeAddress: string;
+  selectedStoreBrandId: string | null;
+  selectedStoreBrandName: string | null;
+  applyToAllChainStores: boolean;
 
   // Step 3: Validity & hint
   expirationType: ExpirationType;
@@ -36,6 +39,7 @@ export type DealFormErrors = {
   location?: string;
   storeName?: string;
   storeAddress?: string;
+  applyToAllChainStores?: string;
   validUntil?: string;
   description?: string;
 };
@@ -52,6 +56,9 @@ export const INITIAL_FORM_DATA: DealFormData = {
   selectedStoreId: null,
   storeName: "",
   storeAddress: "",
+  selectedStoreBrandId: null,
+  selectedStoreBrandName: null,
+  applyToAllChainStores: false,
 
   expirationType: "today",
   customDays: "3",
@@ -187,6 +194,11 @@ export function validateStep3(data: Partial<DealFormData>): {
 } {
   const errors: DealFormErrors = {};
   const expType = data.expirationType ?? "today";
+
+  if (data.applyToAllChainStores && !data.selectedStoreBrandId) {
+    errors.applyToAllChainStores =
+      "Aby dodać ofertę do całej sieci, wybierz sklep należący do sieci";
+  }
 
   if (expType === "custom") {
     const parsedDays = parseCustomDays(data.customDays);

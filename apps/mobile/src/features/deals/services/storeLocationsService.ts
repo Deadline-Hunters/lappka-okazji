@@ -8,6 +8,8 @@ export type StoreLocation = {
   latitude: number;
   longitude: number;
   distanceMeters?: number;
+  brandId?: string;
+  brandName?: string;
 };
 
 /** Fetches nearby stores ordered by proximity to the provided center coordinate. */
@@ -24,6 +26,8 @@ export async function getNearbyStores(
 
   if (error) throw error;
 
+  // The generated RPC types cannot express it, but `brand_id`/`brand_name` are
+  // NULL in the database for standalone stores.
   return data.map((item) => ({
     id: item.id,
     name: item.name,
@@ -31,5 +35,7 @@ export async function getNearbyStores(
     latitude: item.latitude,
     longitude: item.longitude,
     distanceMeters: Math.round(item.distance_m),
+    brandId: item.brand_id ?? undefined,
+    brandName: item.brand_name ?? undefined,
   }));
 }

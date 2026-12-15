@@ -77,6 +77,8 @@ test("getNearbyStores forwards custom center/radius and maps addresses and round
             latitude: 50.05,
             longitude: 19.94,
             distance_m: 0.4,
+            brand_id: null,
+            brand_name: null,
           },
           {
             id: "loc-2",
@@ -85,6 +87,8 @@ test("getNearbyStores forwards custom center/radius and maps addresses and round
             latitude: 50.06,
             longitude: 19.95,
             distance_m: 124.6,
+            brand_id: "brand-lidl",
+            brand_name: "Lidl",
           },
         ],
         error: null,
@@ -113,6 +117,8 @@ test("getNearbyStores forwards custom center/radius and maps addresses and round
       latitude: 50.05,
       longitude: 19.94,
       distanceMeters: 0,
+      brandId: undefined,
+      brandName: undefined,
     },
     {
       id: "loc-2",
@@ -121,6 +127,8 @@ test("getNearbyStores forwards custom center/radius and maps addresses and round
       latitude: 50.06,
       longitude: 19.95,
       distanceMeters: 125,
+      brandId: "brand-lidl",
+      brandName: "Lidl",
     },
   ]);
 });
