@@ -1,13 +1,13 @@
 import {
   CATEGORIES,
   dealDisplayKey,
-  discountPercent,
   isFresh,
   type Deal,
 } from "@/features/deals/types";
 import { distanceInMeters, type LatLng } from "@/lib/geo";
 import { normalizeText } from "@/lib/search";
 
+import { dealPinLabel } from "./mapDeals";
 import type { MapMarker } from "./types";
 
 export const PIN_GROUP_RADIUS_METERS = 15;
@@ -20,6 +20,9 @@ export type DealPinGroup = {
 
 function normalizeTitle(title: string): string {
   return normalizeText(title)
+    .replace(/\b\d+(?:[.,]\d{1,2})?\s*(?:zl|pln|zlotych|zloty|gr)\b/g, " ")
+    .replace(/[+-]\s*\d+(?:[.,]\d+)?\s*%/g, " ")
+    .replace(/(^|[^0-9.,])[1-9]\d\s*%/g, "$1 ")
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
 }
@@ -29,10 +32,14 @@ function offerSignature(deal: Deal): string {
     return `price:${Math.round(deal.price * 100)}`;
   }
   const badge = normalizeText(deal.badgeText ?? "")
-    .replace(/[^a-z0-9%+-]+/g, "")
+    .replace(/[^a-z0-9.,%+-]+/g, "")
     .trim();
   if (badge === "gratis") {
     return "price:0";
+  }
+  const percentMatch = badge.match(/^-?(\d+(?:[.,]\d+)?)%$/);
+  if (percentMatch) {
+    return `discount:${percentMatch[1].replace(",", ".")}%`;
   }
   return badge ? `badge:${badge}` : "unpriced";
 }
@@ -186,6 +193,18 @@ export function findGroupForDealKey(
     }
   }
 
+  // An optimistic custom-location submission starts as `<dealId>:own` until
+  // the DB row with its real `location_id` UUID replaces it in liveDeals.
+  if (dealKey.endsWith(":own")) {
+    const fallbackDealId = dealKey.slice(0, -4);
+    for (const group of groups) {
+      const index = group.deals.findIndex((deal) => deal.id === fallbackDealId);
+      if (index !== -1) {
+        return { group, deal: group.deals[index], index };
+      }
+    }
+  }
+
   return null;
 }
 
@@ -198,15 +217,6 @@ export function adjacentGroupedDealKey(
   const count = group.deals.length;
   const nextIndex = (((currentIndex + step) % count) + count) % count;
   return dealDisplayKey(group.deals[nextIndex]);
-}
-
-function dealPinLabel(deal: Deal): string | undefined {
-  const discount = discountPercent(deal);
-  return deal.price === 0
-    ? "Gratis"
-    : discount
-      ? `-${discount}%`
-      : deal.badgeText;
 }
 
 /** Converts a pin group into a single map marker with an optional `count` badge. */

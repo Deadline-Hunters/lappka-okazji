@@ -450,3 +450,70 @@ test("adjacentGroupedDealKey wraps around in both directions", () => {
   assert.equal(adjacentGroupedDealKey(group, 1, -1), "d1:own");
   assert.equal(adjacentGroupedDealKey(group, 2, 1), "d1:own");
 });
+
+test("findGroupForDealKey resolves :own optimistic key to persisted branch key while preferring exact matches", () => {
+  const persisted = deal({
+    id: "custom-1",
+    locationId: "store-uuid-123",
+    location: offsetMetersNorth(0),
+  });
+  const branchA = deal({
+    id: "chain-1",
+    locationId: "store-a",
+    confirmations: 5,
+    location: offsetMetersNorth(0),
+  });
+  const branchB = deal({
+    id: "chain-1",
+    locationId: "store-b",
+    confirmations: 1,
+    location: offsetMetersNorth(3),
+  });
+
+  const groups = groupDealsForMap([persisted, branchA, branchB]);
+
+  const fallbackMatch = findGroupForDealKey(groups, "custom-1:own");
+  assert.equal(fallbackMatch?.deal.id, "custom-1");
+  assert.equal(fallbackMatch?.deal.locationId, "store-uuid-123");
+
+  const exactBranchMatch = findGroupForDealKey(groups, "chain-1:store-b");
+  assert.equal(exactBranchMatch?.deal.locationId, "store-b");
+  assert.equal(exactBranchMatch?.index, 1);
+
+  assert.equal(findGroupForDealKey(groups, "custom-1:wrong-branch"), null);
+});
+
+test("groups deals when percentage discount appears in title for one entry and badge for another", () => {
+  const withTitleDiscount = deal({
+    id: "d1",
+    title: "Kawa mrożona -30%!",
+    price: undefined,
+    oldPrice: undefined,
+    badgeText: "-30%",
+    location: offsetMetersNorth(0),
+  });
+  const withUnsignedBadge = deal({
+    id: "d2",
+    title: "Kawa mrożona",
+    price: undefined,
+    oldPrice: undefined,
+    badgeText: "30%",
+    location: offsetMetersNorth(4),
+  });
+  const withDifferentDiscount = deal({
+    id: "d3",
+    title: "Kawa mrożona -50%",
+    price: undefined,
+    oldPrice: undefined,
+    badgeText: "-50%",
+    location: offsetMetersNorth(6),
+  });
+
+  const groups = groupDealsForMap([
+    withTitleDiscount,
+    withUnsignedBadge,
+    withDifferentDiscount,
+  ]);
+  assert.equal(groups.length, 2);
+  assert.deepEqual(groups.map((group) => group.deals.length).sort(), [1, 2]);
+});

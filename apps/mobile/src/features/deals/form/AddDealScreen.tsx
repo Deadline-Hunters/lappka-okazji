@@ -198,6 +198,9 @@ export function AddDealScreen() {
           pathname: "/(tabs)",
           params: {
             dealId: result.dealId,
+            ...(formData.selectedStoreId
+              ? { locationId: formData.selectedStoreId }
+              : {}),
             focusNonce: String(Date.now()),
           },
         });

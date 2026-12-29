@@ -29,7 +29,11 @@ import DealsMap from "./DealsMap";
 import { MapNotices } from "./MapNotices";
 import { emptyResultsMessage } from "./mapDeals";
 import { mapShadow } from "./mapStyles";
-import { findMapItemForGroupId, getClusterExpansionZoom } from "./pinCluster";
+import {
+  findMapItemForGroupId,
+  getClusterExpansionZoom,
+  INITIAL_MAP_ZOOM,
+} from "./pinCluster";
 import { adjacentGroupedDealKey, findGroupForDealKey } from "./pinGrouping";
 import type { Vote } from "./types";
 import { useDealFocus } from "./useDealFocus";
@@ -186,6 +190,7 @@ export function MapScreen() {
       <View style={styles.mapArea}>
         <DealsMap
           initialCenter={DEFAULT_CENTER}
+          initialZoom={INITIAL_MAP_ZOOM}
           markers={markers}
           userLocation={location}
           selectedMarkerId={selectedItem?.id ?? null}

@@ -40,10 +40,24 @@ globalThis.document = { createElement: createFakeElement };
 const { MAP_CSS, createClusterElement, createMarkerElement } =
   await import("./mapElements.ts");
 
-function extractCssRule(css, selector) {
-  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const match = css.match(new RegExp(`(^|\\s)${escaped}\\s*\\{([^}]*)\\}`));
-  return match ? match[2] : null;
+function stripCssNoise(css) {
+  return css
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/@keyframes\s+[^{]+\{(?:[^{}]|\{[^{}]*\})*\}/g, "");
+}
+
+function extractCssDeclarationsForSelector(css, selector) {
+  const cleaned = stripCssNoise(css);
+  const declarations = [];
+  const rulePattern = /([^{}]+)\{([^{}]*)\}/g;
+  let match;
+  while ((match = rulePattern.exec(cleaned)) !== null) {
+    const selectors = match[1].split(",").map((part) => part.trim());
+    if (selectors.includes(selector)) {
+      declarations.push(match[2]);
+    }
+  }
+  return declarations;
 }
 
 test("createMarkerElement renders a single deal pin without count or fresh dot", () => {
@@ -120,12 +134,14 @@ test("createClusterElement picks sm, md and lg size classes based on count", () 
 
 test("MAP_CSS never overrides position on MapLibre root marker selectors", () => {
   for (const selector of [".marker", ".cluster", ".me", ".picked-pin"]) {
-    const body = extractCssRule(MAP_CSS, selector);
-    assert.notEqual(body, null, `expected CSS rule for ${selector}`);
-    assert.equal(
-      /\bposition\s*:/i.test(body),
-      false,
-      `${selector} must not set CSS position`,
-    );
+    const bodies = extractCssDeclarationsForSelector(MAP_CSS, selector);
+    assert.ok(bodies.length > 0, `expected CSS rule for ${selector}`);
+    for (const body of bodies) {
+      assert.equal(
+        /\bposition\s*:/i.test(body),
+        false,
+        `${selector} must not set CSS position`,
+      );
+    }
   }
 });

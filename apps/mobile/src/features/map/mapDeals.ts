@@ -63,18 +63,26 @@ export function filtersHidingDeal(deal: Deal, filter: MapDealFilter) {
   };
 }
 
+/** Short label displayed beneath a deal pin: "Gratis", "-N%" or the badge. */
+export function dealPinLabel(deal: Deal): string | undefined {
+  const discount = discountPercent(deal);
+  return deal.price === 0
+    ? "Gratis"
+    : discount
+      ? `-${discount}%`
+      : deal.badgeText;
+}
+
 /** Pin for a deal: category emoji and color, label "Gratis", "-N%" or the badge. */
 export function dealToMarker(deal: Deal): MapMarker {
   const category = CATEGORIES[deal.category];
-  const discount = discountPercent(deal);
   return {
     id: dealDisplayKey(deal),
     latitude: deal.location.latitude,
     longitude: deal.location.longitude,
     emoji: category.emoji,
     color: category.color,
-    label:
-      deal.price === 0 ? "Gratis" : discount ? `-${discount}%` : deal.badgeText,
+    label: dealPinLabel(deal),
     fresh: isFresh(deal),
   };
 }
