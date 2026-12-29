@@ -1,16 +1,8 @@
 import { router } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  Image,
-  Keyboard,
-  Linking,
-  Pressable,
-  StyleSheet,
-  View,
-} from "react-native";
+import { Keyboard, Linking, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { useRequireAccount } from "@/lib/auth-session";
 import { FilterChips } from "@/components/FilterChips";
 import { FilterSheet } from "@/components/FilterSheet";
 import { IconButton } from "@/components/IconButton";
@@ -20,25 +12,21 @@ import {
   type CategoryFilter,
 } from "@/features/deals/categories";
 import { useDealsInteraction } from "@/features/deals/deals-interaction";
-import { dealDisplayKey, type Deal } from "@/features/deals/types";
+import type { Deal } from "@/features/deals/types";
+import { useRequireAccount } from "@/lib/auth-session";
 import { DEFAULT_CENTER } from "@/lib/geo";
-import { colors, radius, spacing } from "@/theme";
+import { colors, spacing } from "@/theme";
 
-import { DealPreviewCard } from "./DealPreviewCard";
 import DealsMap from "./DealsMap";
+import { MapDealPreview } from "./MapDealPreview";
 import { MapNotices } from "./MapNotices";
 import { emptyResultsMessage } from "./mapDeals";
-import { mapShadow } from "./mapStyles";
-import {
-  findMapItemForGroupId,
-  getClusterExpansionZoom,
-  INITIAL_MAP_ZOOM,
-} from "./pinCluster";
-import { adjacentGroupedDealKey, findGroupForDealKey } from "./pinGrouping";
+import { INITIAL_MAP_ZOOM } from "./pinCluster";
 import type { Vote } from "./types";
 import { useDealFocus } from "./useDealFocus";
 import { useFitResults, useMapCamera, USER_ZOOM } from "./useMapCamera";
 import { useMapDeals } from "./useMapDeals";
+import { useMapSelection } from "./useMapSelection";
 import { useUserLocation } from "./useUserLocation";
 
 export function MapScreen() {
@@ -66,20 +54,18 @@ export function MapScreen() {
     shouldFitResults,
     filterKey,
   } = useMapDeals();
-  const [selectedDealKey, setSelectedDealKey] = useState<string | null>(null);
+  const {
+    selectedDeal,
+    selectedMarkerId,
+    groupPosition,
+    selectDeal,
+    clearSelection,
+    handleMarkerPress,
+  } = useMapSelection({ groups, mapItems, zoom, flyTo });
   const [filtersVisible, setFiltersVisible] = useState(false);
   const { votes, toggleVote } = useDealsInteraction();
   const requireAccount = useRequireAccount();
   const hasCenteredOnUser = useRef(false);
-
-  // A deal hidden by the search or the category filter also closes its card.
-  const selectedMatch = findGroupForDealKey(groups, selectedDealKey);
-  const selectedGroup = selectedMatch?.group ?? null;
-  const selectedDeal = selectedMatch?.deal ?? null;
-  const selectedItem = findMapItemForGroupId(
-    mapItems,
-    selectedGroup?.id ?? null,
-  );
 
   useFitResults(shouldFitResults, filterKey, groups, showResults);
 
@@ -87,10 +73,10 @@ export function MapScreen() {
     (deal: Deal) => {
       // An opened deal wins over the first jump to the user's position.
       hasCenteredOnUser.current = true;
-      setSelectedDealKey(dealDisplayKey(deal));
+      selectDeal(deal);
       flyTo(deal.location, USER_ZOOM);
     },
-    [flyTo],
+    [flyTo, selectDeal],
   );
   useDealFocus({
     deals,
@@ -109,35 +95,10 @@ export function MapScreen() {
     }
   }, [location, flyTo]);
 
-  // Callbacks passed to a DOM component must be async.
-  const handleMarkerPress = useCallback(
-    async (id: string) => {
-      Keyboard.dismiss();
-      const item = mapItems.find((entry) => entry.id === id);
-      if (!item) return;
-
-      if (item.kind === "cluster") {
-        setSelectedDealKey(null);
-        flyTo(item.location, getClusterExpansionZoom(item.groups, zoom));
-        return;
-      }
-
-      const { group } = item;
-      setSelectedDealKey((currentKey) => {
-        const alreadyInGroup = group.deals.some(
-          (deal) => dealDisplayKey(deal) === currentKey,
-        );
-        return alreadyInGroup ? currentKey : dealDisplayKey(group.deals[0]);
-      });
-      flyTo(group.location);
-    },
-    [mapItems, zoom, flyTo],
-  );
-
   const handleMapPress = useCallback(async () => {
     Keyboard.dismiss();
-    setSelectedDealKey(null);
-  }, []);
+    clearSelection();
+  }, [clearSelection]);
 
   const handleCategorySelect = useCallback(
     (next: CategoryFilter) => {
@@ -163,7 +124,6 @@ export function MapScreen() {
     if (fresh) {
       flyTo(fresh, USER_ZOOM);
     }
-    // The camera move reports new bounds, which loads the deals there.
   }, [refresh, location, flyTo]);
 
   // One vote per deal: tapping the same button again takes the vote back.
@@ -178,7 +138,6 @@ export function MapScreen() {
   );
 
   const insets = useSafeAreaInsets();
-
   const showEmptyMessage =
     !viewport.isLoading &&
     viewport.area !== null &&
@@ -193,7 +152,7 @@ export function MapScreen() {
           initialZoom={INITIAL_MAP_ZOOM}
           markers={markers}
           userLocation={location}
-          selectedMarkerId={selectedItem?.id ?? null}
+          selectedMarkerId={selectedMarkerId}
           camera={camera}
           onMarkerPress={handleMarkerPress}
           onMapPress={handleMapPress}
@@ -261,72 +220,14 @@ export function MapScreen() {
         </View>
 
         {selectedDeal ? (
-          <View style={styles.preview}>
-            {selectedDeal.imageUrl ? (
-              <Pressable
-                onPress={() =>
-                  router.push({
-                    pathname: "/deals/[id]",
-                    params: {
-                      id: selectedDeal.id,
-                      locationId: selectedDeal.locationId,
-                    },
-                  })
-                }
-                style={styles.previewImageCard}
-                accessibilityRole="button"
-                accessibilityLabel={`Zdjęcie okazji: ${selectedDeal.title}`}
-              >
-                <Image
-                  source={{ uri: selectedDeal.imageUrl }}
-                  style={styles.previewImage}
-                  resizeMode="cover"
-                />
-              </Pressable>
-            ) : null}
-            <DealPreviewCard
-              deal={selectedDeal}
-              userLocation={location}
-              vote={votes[selectedDeal.id] ?? null}
-              onVote={(vote) => handleVote(selectedDeal.id, vote)}
-              onClose={handleMapPress}
-              onPress={() =>
-                router.push({
-                  pathname: "/deals/[id]",
-                  params: {
-                    id: selectedDeal.id,
-                    locationId: selectedDeal.locationId,
-                  },
-                })
-              }
-              groupPosition={
-                selectedMatch && selectedMatch.group.deals.length > 1
-                  ? {
-                      index: selectedMatch.index,
-                      count: selectedMatch.group.deals.length,
-                      onPrevious: () => {
-                        setSelectedDealKey(
-                          adjacentGroupedDealKey(
-                            selectedMatch.group,
-                            selectedMatch.index,
-                            -1,
-                          ),
-                        );
-                      },
-                      onNext: () => {
-                        setSelectedDealKey(
-                          adjacentGroupedDealKey(
-                            selectedMatch.group,
-                            selectedMatch.index,
-                            1,
-                          ),
-                        );
-                      },
-                    }
-                  : undefined
-              }
-            />
-          </View>
+          <MapDealPreview
+            deal={selectedDeal}
+            userLocation={location}
+            vote={votes[selectedDeal.id] ?? null}
+            onVote={(vote) => handleVote(selectedDeal.id, vote)}
+            onClose={handleMapPress}
+            groupPosition={groupPosition}
+          />
         ) : null}
       </View>
       <FilterSheet
@@ -377,25 +278,5 @@ const styles = StyleSheet.create({
   },
   controlsCol: {
     gap: spacing.sm,
-  },
-  preview: {
-    position: "absolute",
-    left: spacing.lg,
-    right: spacing.lg,
-    gap: spacing.xs,
-    // Above the OSM attribution bar - the tile policy forbids covering it.
-    bottom: spacing.lg + 20,
-  },
-  previewImageCard: {
-    height: 112,
-    borderRadius: radius.lg,
-    overflow: "hidden",
-    backgroundColor: colors.surfaceMuted,
-    elevation: 4,
-    ...mapShadow,
-  },
-  previewImage: {
-    width: "100%",
-    height: "100%",
   },
 });

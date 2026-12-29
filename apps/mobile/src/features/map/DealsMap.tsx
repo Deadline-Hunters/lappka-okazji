@@ -8,22 +8,25 @@ import type { LatLng } from "@/lib/geo";
 
 import { cameraCommand } from "./camera";
 import { loadMapLibre, type MapLibre } from "./loadMapLibre";
+import { MAP_CSS } from "./mapElements";
 import {
-  createClusterElement,
-  createMarkerElement,
-  createPickedLocationElement,
-  createUserElement,
-  MAP_CSS,
-} from "./mapElements";
-import { diffMarkers, markerKey } from "./markerDiff";
+  syncDealMarkers,
+  syncPickedLocationMarker,
+  syncSelectedMarkerClass,
+  syncUserLocationMarker,
+  type DrawnMarkerEntry,
+} from "./mapMarkerSync";
+import {
+  addBlankMissingStyleImage,
+  applyPolishMapLabels,
+  isMarkerDomTarget,
+  STYLE_URL,
+} from "./mapStyleSetup";
 import type { CameraTarget, MapMarker } from "./types";
 import type { MapBounds } from "./viewportBounds";
 
-// DOM component (Expo "use dom"): this file runs in a WebView on mobile and as a regular component on web.
+// DOM component (Expo "use dom"): runs in a WebView on mobile and as a regular component on web.
 // Map: MapLibre GL JS + OpenFreeMap vector tiles (OSM data, no API key, no limits).
-// MapLibre adds the attribution (OpenFreeMap, OpenMapTiles, OpenStreetMap) automatically from the style.
-const STYLE_URL = "https://tiles.openfreemap.org/styles/bright";
-
 type Props = {
   initialCenter: LatLng;
   initialZoom?: number;
@@ -62,12 +65,7 @@ export default function DealsMap({
   // Map kept in state (not a ref) so the marker/camera effects run once MapLibre has loaded.
   const [lib, setLib] = useState<MapLibre | null>(null);
   const [map, setMap] = useState<maplibregl.Map | null>(null);
-  const markerRefs = useRef(
-    new Map<
-      string,
-      { marker: maplibregl.Marker; element: HTMLElement; key: string }
-    >(),
-  );
+  const markerRefs = useRef(new Map<string, DrawnMarkerEntry>());
   const userMarkerRef = useRef<maplibregl.Marker | null>(null);
   const pickedMarkerRef = useRef<maplibregl.Marker | null>(null);
 
@@ -93,9 +91,7 @@ export default function DealsMap({
     let cancelled = false;
     let created: maplibregl.Map | null = null;
 
-    // Links (e.g. attribution) open in the browser - navigating inside the WebView would replace the map.
-    // The listener sits on the map container, not on `document`: on web this component renders inline,
-    // and a document-level listener would also swallow Expo Router's tab links.
+    // Open external links (e.g. attribution) outside the WebView without swallowing Expo Router links on web.
     const container = containerRef.current;
     function handleLinkClick(event: MouseEvent) {
       const link = (event.target as Element | null)?.closest?.("a");
@@ -118,37 +114,22 @@ export default function DealsMap({
           zoom: initialZoom,
           attributionControl: { compact: false },
         });
-        created.on("click", (event) => {
-          // Marker clicks are handled by the marker itself.
-          if (
-            (event.originalEvent.target as Element | null)?.closest?.(
-              ".marker",
-            ) ||
-            (event.originalEvent.target as Element | null)?.closest?.(
-              ".cluster",
-            ) ||
-            (event.originalEvent.target as Element | null)?.closest?.(
-              ".picked-pin",
-            )
-          ) {
-            return;
-          }
-          const coords = {
+        const mapInstance = created;
+
+        mapInstance.on("click", (event) => {
+          if (isMarkerDomTarget(event.originalEvent.target)) return;
+          void callbacks.current.onMapPress({
             latitude: event.lngLat.lat,
             longitude: event.lngLat.lng,
-          };
-          void callbacks.current.onMapPress(coords);
+          });
         });
-        created.on("error", (event) => {
+        mapInstance.on("error", (event) => {
           console.warn(
             "[DealsMap] map error:",
             (event.error as Error | undefined)?.message,
           );
         });
 
-        const mapInstance = created;
-
-        // Report the visible area so the screen can load the deals inside it.
         const emitBounds = () => {
           const bounds = mapInstance.getBounds();
           void callbacks.current.onBoundsChange?.({
@@ -158,45 +139,22 @@ export default function DealsMap({
             east: bounds.getEast(),
           });
         };
-        mapInstance.on("load", emitBounds);
-        mapInstance.on("moveend", emitBounds);
-
         const emitZoom = () => {
           const roundedZoom = Math.round(mapInstance.getZoom() * 100) / 100;
           void callbacks.current.onZoomChange?.(roundedZoom);
         };
+
+        mapInstance.on("load", emitBounds);
+        mapInstance.on("moveend", emitBounds);
         mapInstance.on("load", emitZoom);
         mapInstance.on("zoomend", emitZoom);
-        // The style shows English names by default ("Krakow", "Cloth Hall") - we want Polish ones.
-        mapInstance.on("style.load", () => {
-          for (const layer of mapInstance.getStyle().layers) {
-            if (
-              layer.type === "symbol" &&
-              mapInstance.getLayoutProperty(layer.id, "text-field")
-            ) {
-              mapInstance.setLayoutProperty(layer.id, "text-field", [
-                "coalesce",
-                ["get", "name:pl"],
-                ["get", "name"],
-              ]);
-            }
-          }
-        });
-
-        // Some icons referenced by the OpenFreeMap style are missing from its sprite - add a blank image
-        // so the logs aren't flooded with warnings.
-        mapInstance.on("styleimagemissing", (event) => {
-          if (!mapInstance.hasImage(event.id)) {
-            mapInstance.addImage(event.id, {
-              width: 1,
-              height: 1,
-              data: new Uint8Array(4),
-            });
-          }
-        });
+        mapInstance.on("style.load", () => applyPolishMapLabels(mapInstance));
+        mapInstance.on("styleimagemissing", (event) =>
+          addBlankMissingStyleImage(mapInstance, event.id),
+        );
 
         setLib(maplibre);
-        setMap(created);
+        setMap(mapInstance);
       })
       .catch((error: Error) => console.error("[DealsMap]", error.message));
 
@@ -211,103 +169,42 @@ export default function DealsMap({
 
   useEffect(() => {
     if (!map || !lib) return;
-
-    // Update markers by id: unchanged pins stay on the map, so loading a new
-    // area doesn't make every pin blink.
-    const drawn = markerRefs.current;
-    const { remove, add } = diffMarkers(
-      new Map(Array.from(drawn, ([id, { key }]) => [id, key])),
+    syncDealMarkers({
+      map,
+      lib,
+      drawn: markerRefs.current,
       markers,
-    );
-    for (const id of remove) {
-      drawn.get(id)?.marker.remove();
-      drawn.delete(id);
-    }
-
-    for (const data of add) {
-      const element = data.cluster
-        ? createClusterElement(data)
-        : createMarkerElement(data);
-      element.addEventListener("click", (event) => {
-        event.stopPropagation();
-        void callbacks.current.onMarkerPress(data.id);
-      });
-      // Circular clusters sit centered on their center of gravity; teardrops point with their bottom tip.
-      const marker = new lib.Marker({
-        element,
-        anchor: data.cluster ? "center" : "bottom",
-      })
-        .setLngLat([data.longitude, data.latitude])
-        .addTo(map);
-      drawn.set(data.id, { marker, element, key: markerKey(data) });
-    }
+      onPress: (id) => {
+        void callbacks.current.onMarkerPress(id);
+      },
+    });
   }, [map, lib, markers]);
 
   useEffect(() => {
-    markerRefs.current.forEach(({ element }, id) => {
-      element.classList.toggle("marker--selected", id === selectedMarkerId);
-    });
+    syncSelectedMarkerClass(markerRefs.current, selectedMarkerId);
   }, [map, markers, selectedMarkerId]);
 
-  // Handle picked draggable location pin
   useEffect(() => {
     if (!map || !lib) return;
-
-    if (!pickedLocation) {
-      pickedMarkerRef.current?.remove();
-      pickedMarkerRef.current = null;
-      return;
-    }
-
-    const lngLat: [number, number] = [
-      pickedLocation.longitude,
-      pickedLocation.latitude,
-    ];
-
-    if (!pickedMarkerRef.current) {
-      const element = createPickedLocationElement();
-      const marker = new lib.Marker({
-        element,
-        anchor: "bottom",
-        draggable: true,
-      })
-        .setLngLat(lngLat)
-        .addTo(map);
-
-      marker.on("dragend", () => {
-        const coords = marker.getLngLat();
-        void callbacks.current.onPickedLocationChange?.({
-          latitude: coords.lat,
-          longitude: coords.lng,
-        });
-      });
-
-      pickedMarkerRef.current = marker;
-    } else {
-      pickedMarkerRef.current.setLngLat(lngLat);
-    }
+    pickedMarkerRef.current = syncPickedLocationMarker({
+      map,
+      lib,
+      current: pickedMarkerRef.current,
+      pickedLocation,
+      onDragEnd: (coords) => {
+        void callbacks.current.onPickedLocationChange?.(coords);
+      },
+    });
   }, [map, lib, pickedLocation]);
 
   useEffect(() => {
     if (!map || !lib) return;
-
-    if (!userLocation) {
-      userMarkerRef.current?.remove();
-      userMarkerRef.current = null;
-      return;
-    }
-
-    const lngLat: [number, number] = [
-      userLocation.longitude,
-      userLocation.latitude,
-    ];
-    if (userMarkerRef.current) {
-      userMarkerRef.current.setLngLat(lngLat);
-    } else {
-      userMarkerRef.current = new lib.Marker({ element: createUserElement() })
-        .setLngLat(lngLat)
-        .addTo(map);
-    }
+    userMarkerRef.current = syncUserLocationMarker({
+      map,
+      lib,
+      current: userMarkerRef.current,
+      userLocation,
+    });
   }, [map, lib, userLocation]);
 
   useEffect(() => {
@@ -315,15 +212,11 @@ export default function DealsMap({
 
     const command = cameraCommand(camera);
     if (command.kind === "fit") {
-      map.fitBounds(
-        command.bounds,
-        // Room for the search bar on top and for the pins and their labels.
-        {
-          padding: { top: 120, bottom: 70, left: 50, right: 50 },
-          maxZoom: 16,
-          duration: 600,
-        },
-      );
+      map.fitBounds(command.bounds, {
+        padding: { top: 120, bottom: 70, left: 50, right: 50 },
+        maxZoom: 16,
+        duration: 600,
+      });
       return;
     }
 

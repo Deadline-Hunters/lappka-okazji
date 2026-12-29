@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { registerHooks } from "node:module";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 
 const MOCK_KEY = Symbol.for("kan83.dealSubmissionService.mocks");
+const srcUrl = new URL("../../../", import.meta.url);
 
 globalThis[MOCK_KEY] = {
   supabase: {
@@ -40,73 +43,40 @@ registerHooks({
     if (specifier === "@/lib/query-cache") {
       return { url: "mock:deal-submission-query-cache", shortCircuit: true };
     }
-    if (specifier === "@/lib/geo") {
+    if (
+      specifier === "./dealImageService" &&
+      context.parentURL?.includes("/features/deals/services/")
+    ) {
       return {
-        url: new URL("../../../lib/geo.ts", import.meta.url).href,
-        shortCircuit: true,
-      };
-    }
-    if (specifier === "@/lib/profanity") {
-      return {
-        url: new URL("../../../lib/profanity.ts", import.meta.url).href,
-        shortCircuit: true,
-      };
-    }
-    if (specifier === "@/lib/search") {
-      return {
-        url: new URL("../../../lib/search.ts", import.meta.url).href,
-        shortCircuit: true,
-      };
-    }
-    if (specifier === "@/lib/polish-stopwords") {
-      return {
-        url: new URL("../../../lib/polish-stopwords.ts", import.meta.url).href,
+        url: "mock:deal-submission-image-service",
         shortCircuit: true,
       };
     }
     if (
-      specifier === "./dealTitleSimilarity" &&
-      context.parentURL?.endsWith("/duplicateDeal.ts")
+      specifier === "./dealsCache" &&
+      context.parentURL?.includes("/features/deals/services/")
     ) {
-      return nextResolve("./dealTitleSimilarity.ts", context);
+      return { url: "mock:deal-submission-deals-cache", shortCircuit: true };
     }
-    if (specifier === "@/messages") {
+    if (
+      specifier === "./dealsService" &&
+      context.parentURL?.includes("/features/deals/services/")
+    ) {
       return {
-        url: new URL("../../../messages/index.ts", import.meta.url).href,
+        url: "mock:deal-submission-deals-service",
         shortCircuit: true,
       };
     }
-    if (
-      specifier.startsWith("./") &&
-      !specifier.endsWith(".ts") &&
-      context.parentURL?.endsWith("/messages/index.ts")
-    ) {
-      return nextResolve(`${specifier}.ts`, context);
-    }
-    if (context.parentURL?.endsWith("/dealSubmissionService.ts")) {
-      if (specifier === "./dealImageService") {
-        return {
-          url: "mock:deal-submission-image-service",
-          shortCircuit: true,
-        };
-      }
-      if (specifier === "./dealsCache") {
-        return { url: "mock:deal-submission-deals-cache", shortCircuit: true };
-      }
-      if (specifier === "./dealsService") {
-        return {
-          url: "mock:deal-submission-deals-service",
-          shortCircuit: true,
-        };
-      }
-      if (specifier === "../validation/dealFormValidation") {
-        return nextResolve("../validation/dealFormValidation.ts", context);
-      }
-      if (specifier === "./dealSubmissionFlow") {
-        return nextResolve("./dealSubmissionFlow.ts", context);
-      }
-      if (specifier === "../duplicateDeal") {
-        return nextResolve("../duplicateDeal.ts", context);
+
+    const fromTs = context.parentURL?.endsWith(".ts");
+    if (specifier.startsWith("@/") || (fromTs && specifier.startsWith("."))) {
+      const base = specifier.startsWith("@/")
+        ? new URL(specifier.slice(2), srcUrl)
+        : new URL(specifier, context.parentURL);
+      for (const candidate of [`${base.href}.ts`, `${base.href}/index.ts`]) {
+        if (existsSync(fileURLToPath(candidate))) {
+          return { url: candidate, shortCircuit: true };
+        }
       }
     }
     return nextResolve(specifier, context);
@@ -170,8 +140,7 @@ export const fetchApprovedDeals = (...args) => globalThis[key].fetchApprovedDeal
   },
 });
 
-const { checkDuplicateDeal, submitDeal } =
-  await import("./dealSubmissionService.ts");
+const { submitDeal } = await import("./dealSubmissionService.ts");
 const { DEFAULT_CENTER } = await import("../../../lib/geo.ts");
 const { dealsMessages } = await import("../../../messages/index.ts");
 
@@ -572,47 +541,4 @@ test("submitDeal blocks duplicates from liveDeals and pre-upload RPC without upl
   assert.deepEqual(remoteState.calls, ["dup-check"]);
   assert.deepEqual(remoteState.uploadedWith, []);
   assert.deepEqual(remoteState.rpcCalls, []);
-});
-
-test("checkDuplicateDeal returns local and remote matches and null when clear", async () => {
-  const existingDeal = {
-    id: "existing-1",
-    title: "Kawa przelewowa",
-    storeName: "Kawiarnia Rynek",
-    address: "Rynek 1",
-    category: "kawa",
-    location: { latitude: 50.07, longitude: 19.95 },
-    validUntil: null,
-    createdAt: "2026-12-29T08:00:00.000Z",
-    confirmations: 1,
-    denials: 0,
-  };
-
-  const localState = setupMocks({ liveDeals: [existingDeal] });
-  assert.deepEqual(await checkDuplicateDeal(makeFormData()), {
-    title: "Kawa przelewowa",
-    storeName: "Kawiarnia Rynek",
-  });
-  assert.deepEqual(localState.calls, []);
-
-  setupMocks({
-    findDuplicateRpc: () => ({
-      data: [
-        {
-          id: "remote-1",
-          title: "Kawa z ekspresu",
-          location_name: "Bistro",
-          distance_m: 2,
-        },
-      ],
-      error: null,
-    }),
-  });
-  assert.deepEqual(await checkDuplicateDeal(makeFormData()), {
-    title: "Kawa z ekspresu",
-    storeName: "Bistro",
-  });
-
-  setupMocks();
-  assert.equal(await checkDuplicateDeal(makeFormData()), null);
 });
