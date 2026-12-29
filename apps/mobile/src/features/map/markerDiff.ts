@@ -12,6 +12,7 @@ export function markerKey(marker: MapMarker) {
     marker.color,
     marker.label ?? "",
     marker.fresh ? 1 : 0,
+    marker.count && marker.count > 1 ? marker.count : 1,
   ].join("|");
 }
 

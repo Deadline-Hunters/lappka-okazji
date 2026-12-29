@@ -5,7 +5,8 @@ import { useLiveDealsSnapshot } from "@/features/deals/services/dealsService";
 import { dealDisplayKey } from "@/features/deals/types";
 import { useCategoryFilter } from "@/features/deals/useCategoryFilter";
 
-import { dealToMarker, matchesMapFilter } from "./mapDeals";
+import { matchesMapFilter } from "./mapDeals";
+import { dealGroupToMarker, groupDealsForMap } from "./pinGrouping";
 import { useViewportDeals } from "./useViewportDeals";
 import { mergeDealsInArea } from "./viewportBounds";
 
@@ -41,7 +42,11 @@ export function useMapDeals() {
       ),
     [deals, query, category, favorites],
   );
-  const markers = useMemo(() => visibleDeals.map(dealToMarker), [visibleDeals]);
+  const groups = useMemo(() => groupDealsForMap(visibleDeals), [visibleDeals]);
+  const markers = useMemo(
+    () => groups.map((group) => dealGroupToMarker(group)),
+    [groups],
+  );
   const categoryOptions = useMemo(
     () => quickCategoryOptions(deals, category, hasFavorites),
     [deals, category, hasFavorites],
@@ -59,6 +64,7 @@ export function useMapDeals() {
     deals,
     liveDeals,
     visibleDeals,
+    groups,
     markers,
     categoryOptions,
     query,

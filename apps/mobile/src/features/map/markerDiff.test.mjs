@@ -47,3 +47,22 @@ test("a repeated pin id is drawn only once", () => {
     ["first"],
   );
 });
+
+test("changing count redraws the pin while count 1 matches undefined", () => {
+  assert.equal(
+    markerKey(marker("same")),
+    markerKey(marker("same", { count: 1 })),
+  );
+
+  const current = drawn(marker("single"), marker("group", { count: 2 }));
+  const { remove, add } = diffMarkers(current, [
+    marker("single", { count: 2 }),
+    marker("group", { count: 3 }),
+  ]);
+
+  assert.deepEqual(remove, ["single", "group"]);
+  assert.deepEqual(
+    add.map((item) => item.id),
+    ["single", "group"],
+  );
+});

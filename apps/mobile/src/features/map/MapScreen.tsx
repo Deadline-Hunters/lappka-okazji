@@ -29,6 +29,7 @@ import DealsMap from "./DealsMap";
 import { MapNotices } from "./MapNotices";
 import { emptyResultsMessage } from "./mapDeals";
 import { mapShadow } from "./mapStyles";
+import { findGroupForDealKey } from "./pinGrouping";
 import type { Vote } from "./types";
 import { useDealFocus } from "./useDealFocus";
 import { useFitResults, useMapCamera, USER_ZOOM } from "./useMapCamera";
@@ -43,6 +44,7 @@ export function MapScreen() {
     deals,
     liveDeals,
     visibleDeals,
+    groups,
     markers,
     categoryOptions,
     query,
@@ -63,11 +65,11 @@ export function MapScreen() {
   const hasCenteredOnUser = useRef(false);
 
   // A deal hidden by the search or the category filter also closes its card.
-  const selectedDeal =
-    visibleDeals.find((deal) => dealDisplayKey(deal) === selectedDealKey) ??
-    null;
+  const selectedMatch = findGroupForDealKey(groups, selectedDealKey);
+  const selectedGroup = selectedMatch?.group ?? null;
+  const selectedDeal = selectedMatch?.deal ?? null;
 
-  useFitResults(shouldFitResults, filterKey, visibleDeals, showResults);
+  useFitResults(shouldFitResults, filterKey, groups, showResults);
 
   const handleFocus = useCallback(
     (deal: Deal) => {
@@ -99,11 +101,17 @@ export function MapScreen() {
   const handleMarkerPress = useCallback(
     async (id: string) => {
       Keyboard.dismiss();
-      setSelectedDealKey(id);
-      const deal = deals.find((item) => dealDisplayKey(item) === id);
-      if (deal) flyTo(deal.location);
+      const group = groups.find((item) => item.id === id);
+      if (!group) return;
+      setSelectedDealKey((currentKey) => {
+        const alreadyInGroup = group.deals.some(
+          (deal) => dealDisplayKey(deal) === currentKey,
+        );
+        return alreadyInGroup ? currentKey : dealDisplayKey(group.deals[0]);
+      });
+      flyTo(group.location);
     },
-    [deals, flyTo],
+    [groups, flyTo],
   );
 
   const handleMapPress = useCallback(async () => {
@@ -164,7 +172,7 @@ export function MapScreen() {
           initialCenter={DEFAULT_CENTER}
           markers={markers}
           userLocation={location}
-          selectedMarkerId={selectedDeal ? dealDisplayKey(selectedDeal) : null}
+          selectedMarkerId={selectedGroup?.id ?? null}
           camera={camera}
           onMarkerPress={handleMarkerPress}
           onMapPress={handleMapPress}
@@ -268,6 +276,29 @@ export function MapScreen() {
                     locationId: selectedDeal.locationId,
                   },
                 })
+              }
+              groupPosition={
+                selectedMatch && selectedMatch.group.deals.length > 1
+                  ? {
+                      index: selectedMatch.index,
+                      count: selectedMatch.group.deals.length,
+                      onPrevious: () => {
+                        const { group, index } = selectedMatch;
+                        const prevIndex =
+                          (index - 1 + group.deals.length) % group.deals.length;
+                        setSelectedDealKey(
+                          dealDisplayKey(group.deals[prevIndex]),
+                        );
+                      },
+                      onNext: () => {
+                        const { group, index } = selectedMatch;
+                        const nextIndex = (index + 1) % group.deals.length;
+                        setSelectedDealKey(
+                          dealDisplayKey(group.deals[nextIndex]),
+                        );
+                      },
+                    }
+                  : undefined
               }
             />
           </View>

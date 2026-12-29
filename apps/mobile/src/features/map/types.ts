@@ -9,6 +9,7 @@ export type MapMarker = {
   color: string;
   label?: string;
   fresh?: boolean;
+  count?: number;
 };
 
 // The user's answer to "is the deal still there?" - kept locally until voting is saved in the database (KAN-17).

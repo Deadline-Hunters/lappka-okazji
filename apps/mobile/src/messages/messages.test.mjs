@@ -83,6 +83,10 @@ test("parameterized message formatters produce expected Polish strings", () => {
     mapMessages.states.emptyCategory(" w kategorii Kawa"),
     "Brak okazji w kategorii Kawa.",
   );
+  assert.equal(
+    mapMessages.info.groupedDealsLabel(1, 4),
+    "Ta sama promocja · 1 z 4",
+  );
 
   assert.equal(
     profileMessages.info.accountBannedWithReason("spam"),

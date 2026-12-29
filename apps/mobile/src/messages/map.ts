@@ -10,6 +10,10 @@ export const mapMessages = {
     locationDenied: "Brak zgody na lokalizację - pokazujemy centrum Krakowa.",
     locationUnavailable:
       "Nie udało się ustalić lokalizacji - pokazujemy centrum Krakowa.",
+    groupedDealsLabel: (current: number, total: number) =>
+      `Ta sama promocja · ${current} z ${total}`,
+    previousGroupedDealAccessibilityLabel: "Poprzednia okazja w tym miejscu",
+    nextGroupedDealAccessibilityLabel: "Następna okazja w tym miejscu",
   },
   states: {
     loadingDeals: "Wczytywanie okazji…",

@@ -25,10 +25,25 @@ export const MAP_CSS = `
     display: flex; align-items: center; justify-content: center;
   }
   .marker--selected .pin { box-shadow: 0 0 0 4px rgba(210,115,58,.4), 0 3px 8px rgba(0,0,0,.35); }
+  .marker--group .pin {
+    box-shadow: 3px -3px 0 -1px #fff, 5px -5px 0 -1px var(--c), 0 2px 6px rgba(0,0,0,.3);
+  }
+  .marker--selected.marker--group .pin {
+    box-shadow: 3px -3px 0 -1px #fff, 5px -5px 0 -1px var(--c), 0 0 0 4px rgba(210,115,58,.4), 0 3px 8px rgba(0,0,0,.35);
+  }
   .pin__icon { transform: rotate(45deg); font-size: 18px; line-height: 1; }
   .dot {
     position: absolute; top: -2px; right: -2px; width: 12px; height: 12px; box-sizing: border-box;
     border-radius: 50%; background: #d2733a; border: 2px solid #fff;
+  }
+  .marker--group .dot { right: auto; left: -2px; }
+  .count {
+    position: absolute; top: -6px; right: -8px; min-width: 20px; height: 20px;
+    padding: 0 5px; box-sizing: border-box; border-radius: 999px;
+    background: #161b2e; color: #fff; border: 2px solid #fff;
+    font: 700 11px/16px -apple-system, system-ui, sans-serif;
+    text-align: center; white-space: nowrap;
+    box-shadow: 0 1px 4px rgba(0,0,0,.3); z-index: 1;
   }
   .dot::after {
     content: ""; position: absolute; inset: -5px; border-radius: 50%;
@@ -69,8 +84,9 @@ export const MAP_CSS = `
 `;
 
 export function createMarkerElement(marker: MapMarker) {
+  const isGroup = (marker.count ?? 1) > 1;
   const root = document.createElement("div");
-  root.className = "marker";
+  root.className = isGroup ? "marker marker--group" : "marker";
 
   const body = document.createElement("div");
   body.className = "marker__body";
@@ -85,6 +101,13 @@ export function createMarkerElement(marker: MapMarker) {
   icon.className = "pin__icon";
   icon.textContent = marker.emoji;
   pin.appendChild(icon);
+
+  if (isGroup) {
+    const count = document.createElement("div");
+    count.className = "count";
+    count.textContent = `×${marker.count}`;
+    body.appendChild(count);
+  }
 
   // Fresh deal (added recently) - a small pulsing dot like in the mockup.
   if (marker.fresh) {
