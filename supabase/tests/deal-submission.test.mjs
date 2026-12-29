@@ -1097,3 +1097,235 @@ test("locations_near orders by distance, filters by radius, clamps bounds, and h
   assert.ifError(outOfRange.error);
   assert.deepEqual(outOfRange.data, []);
 });
+
+// 8. Duplicate active promotion blocking (KAN-89)
+
+test("submit_deal and find_duplicate_deal block similar active promotions within 10m without orphan locations", async (t) => {
+  const cleanup = createCleanup(t);
+  const baseLat = -58.1;
+  const baseLng = -38.1;
+  const sixMetersNorth = baseLat + 6 / 111_195;
+  const twentyFiveMetersNorth = baseLat + 25 / 111_195;
+
+  const storeId = await createIsolatedLocation(cleanup, {
+    name: `Kawiarnia KAN-89 ${randomUUID().slice(0, 8)}`,
+    latitude: baseLat,
+    longitude: baseLng,
+  });
+
+  const firstRes = await primaryUser.client.rpc("submit_deal", {
+    p_category_id: "kawa",
+    p_title: "Kawa mrożona -30%",
+    p_location_id: storeId,
+  });
+  assert.ifError(firstRes.error);
+  cleanup.trackDeal(firstRes.data);
+
+  // find_duplicate_deal finds the active deal within 10 m and returns empty outside 10 m.
+  const dupLookupNear = await secondaryUser.client.rpc("find_duplicate_deal", {
+    p_title: "Promocja: kawa mrozona za 9,99 zł",
+    p_location_latitude: sixMetersNorth,
+    p_location_longitude: baseLng,
+  });
+  assert.ifError(dupLookupNear.error);
+  assert.equal(dupLookupNear.data.length, 1);
+  assert.equal(dupLookupNear.data[0].id, firstRes.data);
+  assert.equal(dupLookupNear.data[0].title, "Kawa mrożona -30%");
+
+  const dupLookupFar = await secondaryUser.client.rpc("find_duplicate_deal", {
+    p_title: "Promocja: kawa mrozona za 9,99 zł",
+    p_location_latitude: twentyFiveMetersNorth,
+    p_location_longitude: baseLng,
+  });
+  assert.ifError(dupLookupFar.error);
+  assert.deepEqual(dupLookupFar.data, []);
+
+  // Same store duplicate -> 23505 with existing deal title in details.
+  const sameStoreDup = await secondaryUser.client.rpc("submit_deal", {
+    p_category_id: "kawa",
+    p_title: "Kawa mrożona za 8 zł",
+    p_location_id: storeId,
+  });
+  assert.equal(sameStoreDup.error?.code, "23505");
+  assert.equal(sameStoreDup.error?.details, "Kawa mrożona -30%");
+
+  // Custom pin ~6 m away with different store name -> 23505 and NO orphan location row.
+  const orphanName = `OrphanCheck_${randomUUID().slice(0, 8)}`;
+  const nearCustomDup = await secondaryUser.client.rpc("submit_deal", {
+    p_category_id: "kawa",
+    p_title: "Promocja: kawa mrozona 25% taniej",
+    p_location_name: orphanName,
+    p_location_latitude: sixMetersNorth,
+    p_location_longitude: baseLng,
+  });
+  assert.equal(nearCustomDup.error?.code, "23505");
+  assert.equal(nearCustomDup.error?.details, "Kawa mrożona -30%");
+
+  const { data: orphanLocations, error: orphanErr } = await service
+    .from("locations")
+    .select("id")
+    .eq("name", orphanName);
+  assert.ifError(orphanErr);
+  assert.equal(orphanLocations.length, 0);
+
+  // Same promotion ~25 m away with a distinct store name -> allowed.
+  const farStoreName = `InnaKawiarnia_${randomUUID().slice(0, 8)}`;
+  const farRes = await secondaryUser.client.rpc("submit_deal", {
+    p_category_id: "kawa",
+    p_title: "Kawa mrożona -30%",
+    p_location_name: farStoreName,
+    p_location_latitude: twentyFiveMetersNorth,
+    p_location_longitude: baseLng,
+  });
+  assert.ifError(farRes.error);
+  cleanup.trackDeal(farRes.data);
+  const { data: farDealRow } = await service
+    .from("deals")
+    .select("location_id")
+    .eq("id", farRes.data)
+    .single();
+  cleanup.trackLocation(farDealRow?.location_id);
+});
+
+test("submit_deal allows distinct products, expired deals, and rejected deals at the same store", async (t) => {
+  const cleanup = createCleanup(t);
+  const storeId = await createIsolatedLocation(cleanup, {
+    latitude: -58.2,
+    longitude: -38.2,
+  });
+
+  // Distinct flavors and numeric fat percentages must all succeed.
+  for (const title of [
+    "Sok tłoczony jabłkowy 1l",
+    "Sok tłoczony pomarańczowy 1l",
+    "Mleko Łaciate 2%",
+    "Mleko Łaciate 3,2%",
+  ]) {
+    const res = await primaryUser.client.rpc("submit_deal", {
+      p_category_id: "jedzenie",
+      p_title: title,
+      p_location_id: storeId,
+    });
+    assert.ifError(res.error);
+    cleanup.trackDeal(res.data);
+  }
+
+  // Expired deal does not block re-submission.
+  const expiringRes = await primaryUser.client.rpc("submit_deal", {
+    p_category_id: "jedzenie",
+    p_title: "Croissant maślany",
+    p_location_id: storeId,
+  });
+  assert.ifError(expiringRes.error);
+  cleanup.trackDeal(expiringRes.data);
+  const { error: expireErr } = await service
+    .from("deals")
+    .update({ valid_until: new Date(Date.now() - 60_000).toISOString() })
+    .eq("id", expiringRes.data);
+  assert.ifError(expireErr);
+
+  const readdedAfterExpire = await secondaryUser.client.rpc("submit_deal", {
+    p_category_id: "jedzenie",
+    p_title: "Croissant maślany -20%",
+    p_location_id: storeId,
+  });
+  assert.ifError(readdedAfterExpire.error);
+  cleanup.trackDeal(readdedAfterExpire.data);
+
+  // Rejected deal does not block re-submission.
+  const rejectedRes = await primaryUser.client.rpc("submit_deal", {
+    p_category_id: "jedzenie",
+    p_title: "Drożdżówka z serem",
+    p_location_id: storeId,
+  });
+  assert.ifError(rejectedRes.error);
+  cleanup.trackDeal(rejectedRes.data);
+  const { error: rejectErr } = await service
+    .from("deals")
+    .update({ moderation_status: "rejected" })
+    .eq("id", rejectedRes.data);
+  assert.ifError(rejectErr);
+
+  const readdedAfterReject = await secondaryUser.client.rpc("submit_deal", {
+    p_category_id: "jedzenie",
+    p_title: "Drożdżówka z serem za 3 zł",
+    p_location_id: storeId,
+  });
+  assert.ifError(readdedAfterReject.error);
+  cleanup.trackDeal(readdedAfterReject.data);
+});
+
+test("submit_deal blocks duplicate submission near any branch covered by an active chain-wide deal", async (t) => {
+  const cleanup = createCleanup(t);
+  const brandName = `Sieć KAN-89 ${randomUUID().slice(0, 8)}`;
+  const { data: brand, error: brandErr } = await service
+    .from("brands")
+    .insert({
+      name: brandName,
+      logo_url: "https://example.com/logo.png",
+    })
+    .select("id")
+    .single();
+  assert.ifError(brandErr);
+  t.after(async () => {
+    const { error } = await service.from("brands").delete().eq("id", brand.id);
+    assert.ifError(error);
+  });
+
+  const branch1Lat = -58.3;
+  const branch2Lat = -58.4;
+  const lng = -38.3;
+
+  const { data: branch1, error: b1Err } = await service
+    .from("locations")
+    .insert({
+      name: `${brandName} #1`,
+      location: `SRID=4326;POINT(${lng} ${branch1Lat})`,
+      brand_id: brand.id,
+    })
+    .select("id")
+    .single();
+  assert.ifError(b1Err);
+  cleanup.trackLocation(branch1.id);
+
+  const { data: branch2, error: b2Err } = await service
+    .from("locations")
+    .insert({
+      name: `${brandName} #2`,
+      location: `SRID=4326;POINT(${lng} ${branch2Lat})`,
+      brand_id: brand.id,
+    })
+    .select("id")
+    .single();
+  assert.ifError(b2Err);
+  cleanup.trackLocation(branch2.id);
+
+  const chainDealRes = await primaryUser.client.rpc("submit_deal", {
+    p_category_id: "kawa",
+    p_title: "Latte macchiato -25%",
+    p_location_id: branch1.id,
+    p_apply_to_all_stores: true,
+  });
+  assert.ifError(chainDealRes.error);
+  cleanup.trackDeal(chainDealRes.data);
+
+  // Submitting the same offer at branch #2 is blocked by the active chain-wide deal.
+  const branch2Dup = await secondaryUser.client.rpc("submit_deal", {
+    p_category_id: "kawa",
+    p_title: "Promocja latte macchiato za 11 zł",
+    p_location_id: branch2.id,
+  });
+  assert.equal(branch2Dup.error?.code, "23505");
+  assert.equal(branch2Dup.error?.details, "Latte macchiato -25%");
+
+  // Submitting a custom pin 5 m from branch #2 is also blocked.
+  const nearBranch2Dup = await secondaryUser.client.rpc("submit_deal", {
+    p_category_id: "kawa",
+    p_title: "Latte macchiato taniej",
+    p_location_name: `Punkt obok ${randomUUID().slice(0, 6)}`,
+    p_location_latitude: branch2Lat + 5 / 111_195,
+    p_location_longitude: lng,
+  });
+  assert.equal(nearBranch2Dup.error?.code, "23505");
+  assert.equal(nearBranch2Dup.error?.details, "Latte macchiato -25%");
+});
