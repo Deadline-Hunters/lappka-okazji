@@ -189,6 +189,17 @@ export function findGroupForDealKey(
   return null;
 }
 
+/** Next (`step = 1`) or previous (`step = -1`) `dealDisplayKey` in a group, wrapping around. */
+export function adjacentGroupedDealKey(
+  group: DealPinGroup,
+  currentIndex: number,
+  step: -1 | 1,
+): string {
+  const count = group.deals.length;
+  const nextIndex = (((currentIndex + step) % count) + count) % count;
+  return dealDisplayKey(group.deals[nextIndex]);
+}
+
 function dealPinLabel(deal: Deal): string | undefined {
   const discount = discountPercent(deal);
   return deal.price === 0

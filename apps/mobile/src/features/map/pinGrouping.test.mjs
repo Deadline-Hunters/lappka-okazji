@@ -27,9 +27,12 @@ registerHooks({
 
 const {
   PIN_GROUP_RADIUS_METERS,
+  adjacentGroupedDealKey,
+  areSamePromotion,
   dealGroupToMarker,
   findGroupForDealKey,
   groupDealsForMap,
+  promotionSignature,
 } = await import("./pinGrouping.ts");
 
 const BASE_LAT = 50.0617;
@@ -300,4 +303,150 @@ test("findGroupForDealKey returns the containing group, deal and index", () => {
 
   assert.equal(findGroupForDealKey(groups, "missing:own"), null);
   assert.equal(findGroupForDealKey(groups, null), null);
+});
+
+test("respects 15 m distance boundary", () => {
+  const origin = deal({ id: "d1", location: offsetMetersNorth(0) });
+  const inside = deal({ id: "d2", location: offsetMetersNorth(14.9) });
+  const outside = deal({ id: "d3", location: offsetMetersNorth(15.5) });
+
+  const groups = groupDealsForMap([origin, inside, outside]);
+  assert.equal(groups.length, 2);
+  assert.deepEqual(groups.map((group) => group.deals.length).sort(), [1, 2]);
+});
+
+test("deduplicates entries sharing the same dealDisplayKey", () => {
+  const first = deal({
+    id: "dup",
+    locationId: "store-a",
+    title: "Pierwsza kopia",
+  });
+  const second = deal({
+    id: "dup",
+    locationId: "store-a",
+    title: "Druga kopia",
+  });
+
+  const groups = groupDealsForMap([first, second]);
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].deals.length, 1);
+  assert.equal(groups[0].deals[0].title, "Pierwsza kopia");
+});
+
+test("falls back to deal id when normalized title is empty", () => {
+  const first = deal({
+    id: "d1",
+    title: "!!!",
+    location: offsetMetersNorth(0),
+  });
+  const second = deal({
+    id: "d2",
+    title: "!!!",
+    location: offsetMetersNorth(2),
+  });
+  const chainA = deal({
+    id: "chain",
+    locationId: "store-a",
+    title: "!!!",
+    location: offsetMetersNorth(4),
+  });
+  const chainB = deal({
+    id: "chain",
+    locationId: "store-b",
+    title: "!!!",
+    location: offsetMetersNorth(6),
+  });
+
+  assert.equal(promotionSignature(first), "id:d1");
+  assert.equal(promotionSignature(second), "id:d2");
+  assert.equal(areSamePromotion(first, second), false);
+  assert.equal(areSamePromotion(chainA, chainB), true);
+
+  const groups = groupDealsForMap([first, second, chainA, chainB]);
+  assert.equal(groups.length, 3);
+  assert.deepEqual(groups.map((group) => group.deals.length).sort(), [1, 1, 2]);
+});
+
+test("falls back to later deal label and leaves count undefined for single pins", () => {
+  const primaryNoLabel = deal({
+    id: "d1",
+    confirmations: 5,
+    price: undefined,
+    oldPrice: undefined,
+    badgeText: undefined,
+    location: offsetMetersNorth(0),
+  });
+  const secondaryWithLabel = deal({
+    id: "d1",
+    locationId: "store-b",
+    confirmations: 1,
+    price: undefined,
+    oldPrice: undefined,
+    badgeText: "2+1",
+    location: offsetMetersNorth(3),
+  });
+  const singleDeal = deal({
+    id: "solo",
+    title: "Solo kawa",
+    createdAt: "2026-12-29T07:00:00.000Z",
+    location: { latitude: 50.0712345, longitude: 19.9412345 },
+  });
+
+  const groups = groupDealsForMap([
+    primaryNoLabel,
+    secondaryWithLabel,
+    singleDeal,
+  ]);
+  const fallbackGroup = groups.find((group) => group.deals.length === 2);
+  const singleGroup = groups.find((group) => group.id === "solo:own");
+
+  assert.ok(fallbackGroup);
+  const fallbackMarker = dealGroupToMarker(fallbackGroup, NOW);
+  assert.equal(fallbackMarker.label, "2+1");
+
+  assert.ok(singleGroup);
+  const singleMarker = dealGroupToMarker(singleGroup, NOW);
+  assert.equal(singleMarker.count, undefined);
+  assert.equal(singleMarker.fresh, false);
+  assert.deepEqual(
+    { latitude: singleMarker.latitude, longitude: singleMarker.longitude },
+    singleDeal.location,
+  );
+});
+
+test("sorts deals with invalid createdAt after valid timestamps without throwing", () => {
+  const valid = deal({
+    id: "valid",
+    confirmations: 2,
+    createdAt: "2026-12-29T08:00:00.000Z",
+    location: offsetMetersNorth(0),
+  });
+  const invalid = deal({
+    id: "invalid",
+    confirmations: 2,
+    createdAt: "not-a-date",
+    location: offsetMetersNorth(2),
+  });
+
+  const groups = groupDealsForMap([invalid, valid]);
+  assert.equal(groups.length, 1);
+  assert.deepEqual(
+    groups[0].deals.map((item) => item.id),
+    ["valid", "invalid"],
+  );
+});
+
+test("adjacentGroupedDealKey wraps around in both directions", () => {
+  const groups = groupDealsForMap([
+    deal({ id: "d1", confirmations: 10, location: offsetMetersNorth(0) }),
+    deal({ id: "d2", confirmations: 5, location: offsetMetersNorth(2) }),
+    deal({ id: "d3", confirmations: 1, location: offsetMetersNorth(4) }),
+  ]);
+  const group = groups[0];
+
+  assert.equal(adjacentGroupedDealKey(group, 0, -1), "d3:own");
+  assert.equal(adjacentGroupedDealKey(group, 0, 1), "d2:own");
+  assert.equal(adjacentGroupedDealKey(group, 1, 1), "d3:own");
+  assert.equal(adjacentGroupedDealKey(group, 1, -1), "d1:own");
+  assert.equal(adjacentGroupedDealKey(group, 2, 1), "d1:own");
 });

@@ -9,6 +9,7 @@ import type { LatLng } from "@/lib/geo";
 import { cameraCommand } from "./camera";
 import { loadMapLibre, type MapLibre } from "./loadMapLibre";
 import {
+  createClusterElement,
   createMarkerElement,
   createPickedLocationElement,
   createUserElement,
@@ -37,6 +38,8 @@ type Props = {
   onPickedLocationChange?: (location: LatLng) => Promise<void>;
   // Visible area after the map loads and after every move (KAN-61).
   onBoundsChange?: (bounds: MapBounds) => Promise<void>;
+  // Current zoom after load and zoom changes (used for pin clustering).
+  onZoomChange?: (zoom: number) => Promise<void>;
   dom?: DOMProps;
 };
 
@@ -53,6 +56,7 @@ export default function DealsMap({
   pickedLocation,
   onPickedLocationChange,
   onBoundsChange,
+  onZoomChange,
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   // Map kept in state (not a ref) so the marker/camera effects run once MapLibre has loaded.
@@ -74,6 +78,7 @@ export default function DealsMap({
     onOpenUrl,
     onPickedLocationChange,
     onBoundsChange,
+    onZoomChange,
   });
   callbacks.current = {
     onMarkerPress,
@@ -81,6 +86,7 @@ export default function DealsMap({
     onOpenUrl,
     onPickedLocationChange,
     onBoundsChange,
+    onZoomChange,
   };
 
   useEffect(() => {
@@ -119,6 +125,9 @@ export default function DealsMap({
               ".marker",
             ) ||
             (event.originalEvent.target as Element | null)?.closest?.(
+              ".cluster",
+            ) ||
+            (event.originalEvent.target as Element | null)?.closest?.(
               ".picked-pin",
             )
           ) {
@@ -151,6 +160,13 @@ export default function DealsMap({
         };
         mapInstance.on("load", emitBounds);
         mapInstance.on("moveend", emitBounds);
+
+        const emitZoom = () => {
+          const roundedZoom = Math.round(mapInstance.getZoom() * 100) / 100;
+          void callbacks.current.onZoomChange?.(roundedZoom);
+        };
+        mapInstance.on("load", emitZoom);
+        mapInstance.on("zoomend", emitZoom);
         // The style shows English names by default ("Krakow", "Cloth Hall") - we want Polish ones.
         mapInstance.on("style.load", () => {
           for (const layer of mapInstance.getStyle().layers) {
@@ -209,13 +225,18 @@ export default function DealsMap({
     }
 
     for (const data of add) {
-      const element = createMarkerElement(data);
+      const element = data.cluster
+        ? createClusterElement(data)
+        : createMarkerElement(data);
       element.addEventListener("click", (event) => {
         event.stopPropagation();
         void callbacks.current.onMarkerPress(data.id);
       });
-      // The pin's tip is the bottom edge of the element, so "bottom" puts it right on the deal.
-      const marker = new lib.Marker({ element, anchor: "bottom" })
+      // Circular clusters sit centered on their center of gravity; teardrops point with their bottom tip.
+      const marker = new lib.Marker({
+        element,
+        anchor: data.cluster ? "center" : "bottom",
+      })
         .setLngLat([data.longitude, data.latitude])
         .addTo(map);
       drawn.set(data.id, { marker, element, key: markerKey(data) });

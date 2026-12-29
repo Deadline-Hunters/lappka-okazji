@@ -80,8 +80,47 @@ export const MAP_CSS = `
     display: flex; align-items: center; justify-content: center;
   }
   .picked-pin__icon { transform: rotate(45deg); font-size: 19px; line-height: 1; }
+  /* InPost-style circular cluster markers at the center of gravity when zoomed out. */
+  .cluster { cursor: pointer; z-index: 1; }
+  .cluster.marker--selected { z-index: 2; }
+  .cluster--sm { width: 36px; height: 36px; }
+  .cluster--md { width: 42px; height: 42px; }
+  .cluster--lg { width: 48px; height: 48px; }
+  .cluster__body {
+    width: 100%; height: 100%; box-sizing: border-box; border-radius: 50%;
+    background: #161b2e; color: #e4f26b;
+    display: flex; align-items: center; justify-content: center;
+    font: 700 13px/1 -apple-system, system-ui, sans-serif;
+    box-shadow: 0 0 0 6px rgba(22,27,46,.22), 0 2px 6px rgba(0,0,0,.3);
+    transition: transform .15s ease-out;
+  }
+  .cluster--md .cluster__body {
+    font-size: 14px;
+    box-shadow: 0 0 0 7px rgba(22,27,46,.22), 0 2px 6px rgba(0,0,0,.3);
+  }
+  .cluster--lg .cluster__body {
+    font-size: 14px;
+    box-shadow: 0 0 0 8px rgba(22,27,46,.22), 0 2px 6px rgba(0,0,0,.3);
+  }
+  .cluster:active .cluster__body,
+  .cluster.marker--selected .cluster__body { transform: scale(1.12); }
   @keyframes pulse { from { transform: scale(.6); opacity: .8; } to { transform: scale(1.6); opacity: 0; } }
 `;
+
+export function createClusterElement(marker: MapMarker) {
+  const count = marker.count ?? 0;
+  const sizeClass =
+    count >= 20 ? "cluster--lg" : count >= 10 ? "cluster--md" : "cluster--sm";
+  const root = document.createElement("div");
+  root.className = `cluster ${sizeClass}`;
+
+  const body = document.createElement("div");
+  body.className = "cluster__body";
+  body.textContent = String(count);
+  root.appendChild(body);
+
+  return root;
+}
 
 export function createMarkerElement(marker: MapMarker) {
   const isGroup = (marker.count ?? 1) > 1;

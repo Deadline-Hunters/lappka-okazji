@@ -66,3 +66,21 @@ test("changing count redraws the pin while count 1 matches undefined", () => {
     ["single", "group"],
   );
 });
+
+test("toggling cluster flag changes markerKey and recreates the marker", () => {
+  assert.notEqual(
+    markerKey(marker("item", { count: 3 })),
+    markerKey(marker("item", { count: 3, cluster: true })),
+  );
+
+  const current = drawn(marker("item", { count: 3 }));
+  const { remove, add } = diffMarkers(current, [
+    marker("item", { count: 3, cluster: true }),
+  ]);
+
+  assert.deepEqual(remove, ["item"]);
+  assert.deepEqual(
+    add.map((item) => item.id),
+    ["item"],
+  );
+});

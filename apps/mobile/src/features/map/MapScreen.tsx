@@ -29,7 +29,8 @@ import DealsMap from "./DealsMap";
 import { MapNotices } from "./MapNotices";
 import { emptyResultsMessage } from "./mapDeals";
 import { mapShadow } from "./mapStyles";
-import { findGroupForDealKey } from "./pinGrouping";
+import { findMapItemForGroupId, getClusterExpansionZoom } from "./pinCluster";
+import { adjacentGroupedDealKey, findGroupForDealKey } from "./pinGrouping";
 import type { Vote } from "./types";
 import { useDealFocus } from "./useDealFocus";
 import { useFitResults, useMapCamera, USER_ZOOM } from "./useMapCamera";
@@ -41,10 +42,13 @@ export function MapScreen() {
   const { location, status, refresh } = useUserLocation();
   const {
     viewport,
+    zoom,
+    onZoomChange,
     deals,
     liveDeals,
     visibleDeals,
     groups,
+    mapItems,
     markers,
     categoryOptions,
     query,
@@ -68,6 +72,10 @@ export function MapScreen() {
   const selectedMatch = findGroupForDealKey(groups, selectedDealKey);
   const selectedGroup = selectedMatch?.group ?? null;
   const selectedDeal = selectedMatch?.deal ?? null;
+  const selectedItem = findMapItemForGroupId(
+    mapItems,
+    selectedGroup?.id ?? null,
+  );
 
   useFitResults(shouldFitResults, filterKey, groups, showResults);
 
@@ -101,8 +109,16 @@ export function MapScreen() {
   const handleMarkerPress = useCallback(
     async (id: string) => {
       Keyboard.dismiss();
-      const group = groups.find((item) => item.id === id);
-      if (!group) return;
+      const item = mapItems.find((entry) => entry.id === id);
+      if (!item) return;
+
+      if (item.kind === "cluster") {
+        setSelectedDealKey(null);
+        flyTo(item.location, getClusterExpansionZoom(item.groups, zoom));
+        return;
+      }
+
+      const { group } = item;
       setSelectedDealKey((currentKey) => {
         const alreadyInGroup = group.deals.some(
           (deal) => dealDisplayKey(deal) === currentKey,
@@ -111,7 +127,7 @@ export function MapScreen() {
       });
       flyTo(group.location);
     },
-    [groups, flyTo],
+    [mapItems, zoom, flyTo],
   );
 
   const handleMapPress = useCallback(async () => {
@@ -172,12 +188,13 @@ export function MapScreen() {
           initialCenter={DEFAULT_CENTER}
           markers={markers}
           userLocation={location}
-          selectedMarkerId={selectedGroup?.id ?? null}
+          selectedMarkerId={selectedItem?.id ?? null}
           camera={camera}
           onMarkerPress={handleMarkerPress}
           onMapPress={handleMapPress}
           onOpenUrl={handleOpenUrl}
           onBoundsChange={viewport.onBoundsChange}
+          onZoomChange={onZoomChange}
           dom={{ style: styles.map, scrollEnabled: false }}
         />
 
@@ -283,18 +300,21 @@ export function MapScreen() {
                       index: selectedMatch.index,
                       count: selectedMatch.group.deals.length,
                       onPrevious: () => {
-                        const { group, index } = selectedMatch;
-                        const prevIndex =
-                          (index - 1 + group.deals.length) % group.deals.length;
                         setSelectedDealKey(
-                          dealDisplayKey(group.deals[prevIndex]),
+                          adjacentGroupedDealKey(
+                            selectedMatch.group,
+                            selectedMatch.index,
+                            -1,
+                          ),
                         );
                       },
                       onNext: () => {
-                        const { group, index } = selectedMatch;
-                        const nextIndex = (index + 1) % group.deals.length;
                         setSelectedDealKey(
-                          dealDisplayKey(group.deals[nextIndex]),
+                          adjacentGroupedDealKey(
+                            selectedMatch.group,
+                            selectedMatch.index,
+                            1,
+                          ),
                         );
                       },
                     }

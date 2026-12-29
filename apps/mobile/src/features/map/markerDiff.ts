@@ -13,6 +13,7 @@ export function markerKey(marker: MapMarker) {
     marker.label ?? "",
     marker.fresh ? 1 : 0,
     marker.count && marker.count > 1 ? marker.count : 1,
+    marker.cluster ? 1 : 0,
   ].join("|");
 }
 
