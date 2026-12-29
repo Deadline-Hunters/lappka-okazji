@@ -58,6 +58,18 @@ registerHooks({
         shortCircuit: true,
       };
     }
+    if (specifier === "@/lib/polish-stopwords") {
+      return {
+        url: new URL("../../../lib/polish-stopwords.ts", import.meta.url).href,
+        shortCircuit: true,
+      };
+    }
+    if (
+      specifier === "./dealTitleSimilarity" &&
+      context.parentURL?.endsWith("/duplicateDeal.ts")
+    ) {
+      return nextResolve("./dealTitleSimilarity.ts", context);
+    }
     if (specifier === "@/messages") {
       return {
         url: new URL("../../../messages/index.ts", import.meta.url).href,

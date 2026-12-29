@@ -409,6 +409,19 @@ export type Database = {
         };
         Relationships: [];
       };
+      polish_stopwords: {
+        Row: {
+          word: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          word: string;
+        };
+        Update: {
+          word?: string;
+        };
+        Relationships: [];
+      };
       profanity_words: {
         Row: {
           word: string;

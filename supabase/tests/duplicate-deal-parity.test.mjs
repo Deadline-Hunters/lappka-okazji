@@ -81,6 +81,9 @@ const TITLES = [
   "Promocja gratis",
   "Pizza z pieca po 20:00 -40%",
   "Kawa 2 za 1 (dowolna wielkość)",
+  "Tylko dzisiaj wszystkie kawy mrożone -30%!",
+  "Wszystko dzisiaj",
+  "Kawa która jest bardzo dobra za 9 zł",
 ];
 
 const PAIRS = [
@@ -103,6 +106,9 @@ const PAIRS = [
   ["Kawa przelewowa", "Kanapka z szynką"],
   ["Pizza Margherita duża", "Pizza Margherita mała"],
   ["Krem czekoladowa 250g", "Krem czekoladowe 250 g za 12,99 zł"],
+  ["Tylko dzisiaj wszystkie kawy mrożone -30%!", "Kawy mrożone bez promocji"],
+  ["Wszystko dzisiaj", "Dzisiaj wszystko"],
+  ["Kawa która jest bardzo dobra za 9 zł", "Kawa dobra"],
 ];
 
 test("normalizeDealProductTokens matches Postgres normalize_deal_product_tokens", async () => {
