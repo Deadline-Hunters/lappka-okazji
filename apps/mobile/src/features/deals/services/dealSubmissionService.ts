@@ -4,13 +4,14 @@ import { queryClient } from "@/lib/query-client";
 import { supabase } from "@/lib/supabase";
 import { dealsMessages } from "@/messages";
 
+import { findDuplicateDealInList } from "../duplicateDeal";
 import type { Deal, DealCategory } from "../types";
 import {
   getCalculatedExpirationDate,
   type DealFormData,
 } from "../validation/dealFormValidation";
 import { deleteDealImage, uploadDealImage } from "./dealImageService";
-import { recordSubmittedDeal } from "./dealsCache";
+import { getLiveDealsState, recordSubmittedDeal } from "./dealsCache";
 import { fetchApprovedDeals } from "./dealsService";
 import {
   executeDealSubmission,
@@ -38,9 +39,19 @@ type PreparedDealSubmission = {
   rpcArgs: Omit<SubmitDealRpcArgs, "p_image_url">;
 };
 
-function mapSubmissionErrorMessage(code?: string, rawMessage?: string): string {
+function mapSubmissionErrorMessage(
+  code?: string,
+  rawMessage?: string,
+  details?: string,
+): string {
   const msg = (rawMessage ?? "").toLowerCase();
 
+  if (code === "23505" || msg.includes("duplicate active deal")) {
+    const existingTitle = details?.trim();
+    return existingTitle
+      ? dealsMessages.errors.duplicateDealWithTitle(existingTitle)
+      : dealsMessages.errors.duplicateDeal;
+  }
   if (msg.includes("account is banned")) {
     return dealsMessages.errors.accountBanned;
   }
@@ -70,6 +81,76 @@ function mapSubmissionErrorMessage(code?: string, rawMessage?: string): string {
   }
 
   return dealsMessages.errors.publishFailed;
+}
+
+export type DuplicateDealMatch = {
+  title: string;
+  storeName: string;
+};
+
+function buildDuplicateCheckInput(formData: DealFormData) {
+  const title = formData.title.trim();
+  const locationId = formData.selectedStoreId || undefined;
+  const storeName = formData.storeName.trim();
+  const chainBrandId = formData.applyToAllChainStores
+    ? (formData.selectedStoreBrandId ?? undefined)
+    : undefined;
+
+  return {
+    title,
+    locationId,
+    storeName,
+    chainBrandId,
+    rpcArgs: {
+      p_title: title,
+      p_location_id: locationId,
+      p_location_name: locationId ? undefined : storeName || undefined,
+      p_location_latitude: formData.location?.latitude,
+      p_location_longitude: formData.location?.longitude,
+      p_apply_to_all_stores: formData.applyToAllChainStores,
+    },
+  };
+}
+
+/**
+ * Checks whether an active deal already exists at the same store, within 10 m,
+ * or across the selected chain (local cache first, then `find_duplicate_deal` RPC).
+ */
+export async function checkDuplicateDeal(
+  formData: DealFormData,
+): Promise<DuplicateDealMatch | null> {
+  const input = buildDuplicateCheckInput(formData);
+  if (!input.title || (!formData.location && !input.locationId)) {
+    return null;
+  }
+
+  const localMatch = findDuplicateDealInList(
+    {
+      title: input.title,
+      location: formData.location,
+      locationId: input.locationId,
+      storeName: input.storeName,
+      chainBrandId: input.chainBrandId,
+    },
+    getLiveDealsState().deals,
+  );
+  if (localMatch) {
+    return { title: localMatch.title, storeName: localMatch.storeName };
+  }
+
+  const { data, error } = await supabase.rpc(
+    "find_duplicate_deal",
+    input.rpcArgs,
+  );
+  if (error) {
+    throw error;
+  }
+
+  if (data && data.length > 0) {
+    return { title: data[0].title, storeName: data[0].location_name };
+  }
+
+  return null;
 }
 
 /**
@@ -112,6 +193,22 @@ export async function submitDeal(
         : undefined;
       const dealCoordinates = formData.location ?? DEFAULT_CENTER;
 
+      const localDuplicate = findDuplicateDealInList(
+        {
+          title,
+          location: formData.location,
+          locationId,
+          storeName,
+          chainBrandId,
+        },
+        getLiveDealsState().deals,
+      );
+      if (localDuplicate) {
+        throw new Error(
+          dealsMessages.errors.duplicateDealWithTitle(localDuplicate.title),
+        );
+      }
+
       return {
         category: formData.category,
         title,
@@ -140,6 +237,36 @@ export async function submitDeal(
           p_apply_to_all_stores: formData.applyToAllChainStores,
         },
       };
+    },
+    beforeUpload: async (prepared) => {
+      if (!formData.imageUri) {
+        return;
+      }
+
+      const { data, error } = await supabase.rpc("find_duplicate_deal", {
+        p_title: prepared.title,
+        p_location_id: prepared.locationId,
+        p_location_name: prepared.locationId
+          ? undefined
+          : prepared.storeName || undefined,
+        p_location_latitude: prepared.rpcArgs.p_location_latitude,
+        p_location_longitude: prepared.rpcArgs.p_location_longitude,
+        p_apply_to_all_stores: prepared.rpcArgs.p_apply_to_all_stores,
+      });
+
+      if (error) {
+        console.warn(
+          "[dealSubmissionService] find_duplicate_deal pre-upload check failed:",
+          error.message,
+        );
+        return;
+      }
+
+      if (data && data.length > 0) {
+        throw new Error(
+          dealsMessages.errors.duplicateDealWithTitle(data[0].title),
+        );
+      }
     },
     uploadImage: (imageUri) => uploadDealImage(imageUri, userId),
     insertDeal: (prepared, imagePath) =>

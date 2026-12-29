@@ -24,6 +24,9 @@ export const dealsMessages = {
       "Nieprawidłowe dane okazji. Sprawdź pola formularza i spróbuj ponownie.",
     publishFailed:
       "Nie udało się opublikować okazji. Spróbuj ponownie później.",
+    duplicateDeal: "Podobna okazja w tym miejscu jest już aktywna na mapie.",
+    duplicateDealWithTitle: (title: string) =>
+      `Podobna okazja („${title}”) jest już aktywna w tym miejscu.`,
     imageReadFailed:
       "Nie udało się odczytać wybranego zdjęcia. Wybierz inne zdjęcie.",
     imageTooLarge: "Zdjęcie jest za duże (maksymalny rozmiar to 5 MB).",

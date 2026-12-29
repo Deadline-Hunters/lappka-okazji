@@ -29,7 +29,10 @@ import { Step1Details } from "./Step1Details";
 import { Step2Location } from "./Step2Location";
 import { Step3Publish } from "./Step3Publish";
 import { StepIndicator } from "./StepIndicator";
-import { submitDeal } from "../services/dealSubmissionService";
+import {
+  checkDuplicateDeal,
+  submitDeal,
+} from "../services/dealSubmissionService";
 import {
   INITIAL_FORM_DATA,
   validateAll,
@@ -55,10 +58,12 @@ export function AddDealScreen() {
   const [currentStep, setCurrentStep] = useState<Step>(1);
   const [formData, setFormData] = useState<DealFormData>(INITIAL_FORM_DATA);
   const [errors, setErrors] = useState<DealFormErrors>({});
+  const [isCheckingStep, setIsCheckingStep] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
 
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const checkingStepRef = useRef(false);
   const submittingRef = useRef(false);
   const redirectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const toastIdRef = useRef(0);
@@ -96,7 +101,7 @@ export function AddDealScreen() {
     formData.description.trim() !== "";
 
   const handleBack = useCallback(() => {
-    if (submittingRef.current) return;
+    if (submittingRef.current || checkingStepRef.current) return;
 
     if (currentStep > 1) {
       setCurrentStep((prev) => (prev - 1) as Step);
@@ -147,7 +152,7 @@ export function AddDealScreen() {
     });
   };
 
-  const handleNext = () => {
+  const handleNext = async () => {
     if (currentStep === 1) {
       const validation = validateStep1(formData);
       if (!validation.isValid) {
@@ -165,6 +170,27 @@ export function AddDealScreen() {
         setErrors(validation.errors);
         return;
       }
+      if (checkingStepRef.current) return;
+
+      checkingStepRef.current = true;
+      setIsCheckingStep(true);
+      try {
+        const duplicate = await checkDuplicateDeal(formData);
+        if (duplicate) {
+          const message = dealsMessages.errors.duplicateDealWithTitle(
+            duplicate.title,
+          );
+          setErrors({ location: message });
+          showToast(message);
+          return;
+        }
+      } catch (err) {
+        console.error("[AddDealScreen] Failed to check duplicate deal:", err);
+      } finally {
+        checkingStepRef.current = false;
+        setIsCheckingStep(false);
+      }
+
       setErrors({});
       setCurrentStep(3);
     }
@@ -282,7 +308,7 @@ export function AddDealScreen() {
                   icon="arrow-back"
                   label="Wstecz"
                   onPress={handleBack}
-                  disabled={isSubmitting}
+                  disabled={isSubmitting || isCheckingStep}
                   style={styles.navButton}
                 />
               ) : null}
@@ -294,7 +320,9 @@ export function AddDealScreen() {
                   icon="arrow-forward"
                   iconPosition="end"
                   label="Dalej"
-                  onPress={handleNext}
+                  onPress={() => void handleNext()}
+                  loading={currentStep === 2 && isCheckingStep}
+                  disabled={isCheckingStep}
                   style={styles.navButton}
                 />
               ) : null}

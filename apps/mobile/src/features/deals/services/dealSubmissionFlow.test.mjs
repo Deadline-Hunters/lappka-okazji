@@ -30,11 +30,51 @@ function makeDeps(overrides = {}) {
       onPersisted: ({ dealId }) => {
         calls.push(`persisted:${dealId}`);
       },
-      mapRpcError: (code, msg) => `mapped:${code ?? "none"}:${msg ?? "none"}`,
+      mapRpcError: (code, msg, details) =>
+        `mapped:${code ?? "none"}:${msg ?? "none"}${details ? `:${details}` : ""}`,
       ...overrides,
     },
   };
 }
+
+test("runs beforeUpload before uploadImage and aborts without uploading or deleting on rejection", async () => {
+  const { calls, deps } = makeDeps({
+    beforeUpload: async () => {
+      calls.push("beforeUpload:reject");
+      throw new Error("duplicate found");
+    },
+  });
+
+  await assert.rejects(executeDealSubmission(deps), /duplicate found/);
+  assert.deepEqual(calls, ["prepare", "beforeUpload:reject"]);
+});
+
+test("forwards error.details from insertDeal to mapRpcError", async () => {
+  const { calls, deps } = makeDeps({
+    insertDeal: async () => {
+      calls.push("insert:dup");
+      return {
+        data: null,
+        error: {
+          code: "23505",
+          message: "duplicate active deal nearby",
+          details: "Kawa Latte",
+        },
+      };
+    },
+  });
+
+  await assert.rejects(
+    executeDealSubmission(deps),
+    /mapped:23505:duplicate active deal nearby:Kawa Latte/,
+  );
+  assert.deepEqual(calls, [
+    "prepare",
+    "upload:file:///photo.jpg",
+    "insert:dup",
+    "delete:user-1/photo.jpg",
+  ]);
+});
 
 test("deletes uploaded image when insertDeal returns an RPC error", async () => {
   const { calls, deps } = makeDeps({
