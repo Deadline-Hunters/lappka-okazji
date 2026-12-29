@@ -10,6 +10,7 @@ apps/mobile/expo-env.d.ts
 
 supabase/.branches/
 supabase/.temp/
+supabase/seed-storage/
 
 # Prettier has no SQL parser.
 supabase/**/*.sql
