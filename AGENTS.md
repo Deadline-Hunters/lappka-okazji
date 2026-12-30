@@ -2,13 +2,15 @@
 
 Context for coding agents working in this repo. The root `CLAUDE.md` imports this file, so Claude Code loads it from the repo root as well.
 
+**Backend and database context lives in [`supabase/AGENTS.md`](supabase/AGENTS.md).** Read it before touching `supabase/`, migrations, RPCs, RLS, seed data, backend tests or the generated database types.
+
 **Łappka Okazji** is a Polish mobile app for finding local deals ("okazje") on a map. Users report deals and confirm or deny them (Yanosik-style). It also has coupons (which are affiliate brand deals), a profile with submission history, and "Łappsy" reward points. Work is tracked in Jira project **KAN**, and the UI is designed in Figma.
 
 ## Stack
 
 - Monorepo with npm workspaces (`apps/*`, `packages/*`). Node >= 24, npm 10. The root `package-lock.json` is the real lock file.
 - `apps/mobile`: **Expo SDK 58**, React Native 0.88, React 19.3, **Expo Router** with typed routes, TypeScript `strict`, `@/*` → `apps/mobile/src/*`.
-- Backend: **Supabase, run locally** (Docker + Supabase CLI, `supabase/config.toml`). Data, auth users and storage don't sync between developers, so migrations and `seed.sql` must be committed. The schema lives in `supabase/migrations`. After migration history is squashed, run `npm run supabase:reset` to recreate the local database before continuing.
+- Backend: **Supabase, run locally** (Docker + Supabase CLI, `supabase/config.toml`). Data, auth users and storage don't sync between developers, so migrations and `seed.sql` must be committed. Schema, backend conventions and the full overview are in [`supabase/AGENTS.md`](supabase/AGENTS.md).
 - The client is in `src/lib/supabase.ts`. It reads `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY` from `apps/mobile/.env`, which is gitignored. Never commit or print its values.
 - Expo ships breaking changes every SDK release. Before writing code that touches an Expo or React Native API, check the `expo` version in `apps/mobile/package.json` (currently 58), read the matching docs at <https://docs.expo.dev/versions/v58.0.0/>, and for anything else start from <https://docs.expo.dev/llms.txt>. Never answer from memory.
 
@@ -22,17 +24,11 @@ npm run format              # Prettier --write
 npm run format:check        # Prettier --check (CI)
 npm run lint                # ESLint
 npm run typecheck           # tsc --noEmit for apps/mobile (CI)
-npm run supabase:start      # local Supabase (needs Docker)
-npm run supabase:stop       # stop local Supabase
-npm run supabase:reset      # reapply migrations and seed
-npm run db:types            # regenerate database.types.ts from local Supabase
-npm run db:types:check      # verify the committed types are current (CI)
 cd apps/mobile && npx expo install <pkg>    # add deps, never a bare `npm i`
 cd apps/mobile && npx expo install --check  # verify SDK-compatible versions
 ```
 
-- `apps/mobile/src/lib/database.types.ts` is generated, so never edit it by hand. After changing a migration, run `npm run supabase:start` then `npm run db:types`, and commit the regenerated file.
-- `npm run db:types:check` regenerates the types in memory and exits non-zero if the committed file is stale; it never writes to the file. CI runs it before the Supabase tests in `.github/workflows/supabase-tests.yml`.
+- Backend commands (`npm run supabase:start|stop|reset`, `npm run db:types`, `npm run db:types:check`) and their rules are in [`supabase/AGENTS.md`](supabase/AGENTS.md).
 - CI (`.github/workflows/ci.yml`) runs formatting, lint, type checks and mobile tests on every PR and on pushes to `develop`, `test` and `main`. The Supabase workflow runs the types check and integration tests together when database-related files, dependencies or the workflow change.
 - The pre-commit hook runs `lint-staged` (Prettier check on the staged files), `git diff --check --cached`, mobile tests, lint and typecheck. Don't skip it.
 - `npm run test:all` runs mobile and Supabase tests; the Supabase tests require local Supabase with seed data (`npm run supabase:start` and `npm run supabase:reset`).
@@ -46,7 +42,7 @@ cd apps/mobile && npx expo install --check  # verify SDK-compatible versions
 - **Shared files** affect everyone: `theme/index.ts`, `features/deals/types.ts`, `lib/geo.ts`, `app/(tabs)/_layout.tsx`, `package.json`/lock, `app.json`. List every change to them in the PR.
 - **Mobile UX:** handle the keyboard (`keyboardShouldPersistTaps`, dismiss on drag), give every list Polish empty and error states, and keep tap targets at 44 px or more (`IconButton` adds `hitSlop`). Android comes first.
 - **Errors & messages:** log with `console.error` and context; keep validation inline and don't show `Alert` popups for failures. Import `Alert` from `@/lib/alert`, not `react-native`: native platforms use the system alert, web uses SweetAlert2, and web alerts support up to two buttons. Put user-facing errors, validation messages, toasts/notices, dialogs, and loading/empty state texts in `src/messages/<domain>.ts` (or `src/messages/common.ts` when shared), grouped into `errors`, `validation`, `info`, `dialogs`, and `states` (re-exported via `@/messages`).
-- **Database:** use the typed Supabase client (`createClient<Database>` with `database.types.ts`) and infer RPC/table results. Don't hand-write row types or casts.
+- **Backend & database:** use the typed Supabase client (see `supabase/AGENTS.md` for the database rules and schema overview) and infer RPC/table results. Don't hand-write row types or casts.
 - **Native dirs:** `ios/` and `android/` are generated (Continuous Native Generation) and gitignored. Never edit or commit them.
 
 ## Project structure
@@ -72,7 +68,7 @@ apps/mobile/src/
 
 ## Where data comes from
 
-- **Real Supabase:** deals (list, map, details, submissions), coupons, profile, auth accounts.
+- **Real Supabase:** deals (list, map, details, submissions), coupons, profile, auth accounts. Table/RPC details are in [`supabase/AGENTS.md`](supabase/AGENTS.md).
 - **On the device:** preferences (AsyncStorage); votes and bookmarks (in-memory `deals-interaction.tsx`, reset on reload).
 
 ## Shared UI (`src/components/`)
@@ -123,7 +119,7 @@ Helpers:
   - Never set CSS `position` on marker elements.
   - OpenFreeMap "liberty" defaults to English labels, so they are overridden with `name:pl`.
 - Ruled out, so don't re-propose them: `react-native-maps` (OSM returns 403 in Expo Go), `expo-maps` (Google only, no Expo Go), native MapLibre RN (needs a dev build), CARTO basemaps (needs a key).
-- **Pins load per visible area (KAN-60/61):** `DealsMap` reports its bounds through `onBoundsChange` after load and every `moveend`. `useViewportDeals` debounces (300 ms), pads the area by 50%, cancels outdated requests and calls the `deals_in_bounds` RPC (300 pins, one extra row means "Przybliż mapę…"). It skips the request while the view stays inside a complete loaded area, and reloads the view when the signed-in account changes. Markers are updated by id, so unchanged pins are not redrawn. Deals from the shared live store (e.g. just published) are merged in when they fall inside the loaded area. Test with `node --test apps/mobile/src/features/map/viewportBounds.test.mjs` and `docker exec -i supabase_db_lappkaOkazji psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/deals_in_bounds.sql`.
+- **Pins load per visible area (KAN-60/61):** `DealsMap` reports its bounds through `onBoundsChange` after load and every `moveend`. `useViewportDeals` debounces (300 ms), pads the area by 50%, cancels outdated requests and calls the `deals_in_bounds` RPC (300 pins, one extra row means "Przybliż mapę…"). It skips the request while the view stays inside a complete loaded area, and reloads the view when the signed-in account changes. Markers are updated by id, so unchanged pins are not redrawn. Deals from the shared live store (e.g. just published) are merged in when they fall inside the loaded area. Test with `node --test apps/mobile/src/features/map/viewportBounds.test.mjs`; the backend SQL test is described in [`supabase/AGENTS.md`](supabase/AGENTS.md).
 - **Same-promotion pin grouping (KAN-89):** `pinGrouping.ts` groups visible deals that represent the same promotion (`deal.id` or matching category, normalized title and price/discount) within `15 m` (`PIN_GROUP_RADIUS_METERS`) into one pin with a `×N` badge; tapping opens `DealPreviewCard` without changing zoom and lets the user switch between grouped deals (`1 z N`). When zoomed out below `16` (`CLUSTER_MAX_ZOOM`), `pinCluster.ts` merges `DealPinGroup`s within `64 px` (`CLUSTER_RADIUS_PX`) into InPost-style circular count badges centered on their center of gravity; tapping a cluster flies to its expansion zoom.
 - Map code layout: decisions live in pure functions, and hooks and components only wire them up.
   - `MapScreen.tsx` composes `useMapDeals` (viewport pins + live deals, search and category filter, markers), `useMapSelection` (selected pin/group/cluster state), `useMapCamera` / `useFitResults` (camera targets, fitting the camera to results), `useDealFocus` (opening a deal from another screen via `?dealId=…&focusNonce=…`), `MapDealPreview` and `MapNotices`.
@@ -133,9 +129,7 @@ Helpers:
 
 ## Auth & accounts
 
-- Email/password through Supabase. Local email signups require a six-digit confirmation code; view messages in the Mailpit UI at <http://127.0.0.1:54324>. The seeded users are already confirmed. After changing `supabase/config.toml`, restart Supabase with `npm run supabase:stop` and `npm run supabase:start`; a database reset is not needed.
-- Registration profiles (KAN-47): the `auth.users` trigger copies optional `first_name`, `last_name` and `username` metadata into a new profile; otherwise it generates a unique username. Existing profiles are not overwritten. Test with `node --test supabase/tests/registration-profile.test.mjs` and `docker exec -i supabase_db_lappkaOkazji psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/registration_profile.sql` against local Supabase.
-- Profile profanity filter (KAN-85): `src/lib/profanity.ts` is the shared Polish profanity filter used by deals, registration and profiles, and `public.profiles` (`first_name`, `last_name`, `username`) is independently validated by the `profiles_check_profanity` trigger in Postgres. Test with `node --test supabase/tests/profile-profanity.test.mjs` against local Supabase.
+- Email/password through Supabase. Local email signups require a six-digit confirmation code; view messages in the Mailpit UI at <http://127.0.0.1:54324>. The seeded users are already confirmed. Database triggers, profile registration details, personal-data masking, admin RPCs and seeded accounts are documented in [`supabase/AGENTS.md`](supabase/AGENTS.md).
 - Dev login shortcut: the auth screen has a `[DEV] Zaloguj` button that signs in as the first seeded user (`kamil.seed@example.com` / `password`, seeded as `is_admin = true`). It needs a running local Supabase (`npm run supabase:reset` loads the seed).
 - Session storage: on Android and iOS, the Supabase session is encrypted with AES-GCM in AsyncStorage, with the key in SecureStore. Existing plaintext sessions are migrated on first access; do not remove the old value before the encrypted write succeeds. SecureStore is unavailable on web, so the existing browser storage is retained there. Token auto-refresh follows the native app's foreground state.
 - Logout (KAN-48): logout clears the Supabase session, in-memory screen state and local app data, including preferences. Native AsyncStorage is cleared in bulk; on web, only keys prefixed `lappka.` or `lappka:` are removed after Supabase clears its own session keys. New web app data must use one of those prefixes. Persistent session and pending-logout markers keep cleanup retryable after a restart; remove them only after cleanup succeeds. `SIGNED_OUT` also initiates cleanup when it did not originate from the logout button.
@@ -146,25 +140,19 @@ Helpers:
 
 - Route `/add-deal`. Guests can open the form, but publishing requires an account.
 - Three steps: photo (`expo-image-picker`, camera or library), title, category and optional price; location on the map with GPS, a draggable pin and nearby stores from the `locations_near` RPC; validity date, optional description and a summary.
-- A shared Polish profanity filter (`src/lib/profanity.ts`) runs locally before submission.
-- Duplicate active promotions are blocked at the same store, within `10 m`, or when already covered by an active store-chain offer: `features/deals/dealTitleSimilarity.ts` (with the shared `src/lib/polish-stopwords.ts` dictionary synced to `public.polish_stopwords`) and `features/deals/duplicateDeal.ts` check local deals in Step 2 and before upload, while Postgres `find_duplicate_deal` and `submit_deal` (SQLSTATE `23505`, `detail` = existing title) enforce the same rules authoritatively before creating custom locations. Expired and rejected deals do not block re-submission. Test with `node --test apps/mobile/src/features/deals/duplicateDeal.test.mjs`, `node --test supabase/tests/polish-stopwords.test.mjs`, `node --test supabase/tests/duplicate-deal-submission.test.mjs`, and `node --test supabase/tests/duplicate-deal-parity.test.mjs`.
-- The database independently validates submitted and edited text with its own dictionary. Keep it aligned with the mobile dictionary and run `node --test supabase/tests/profanity-dictionary.test.mjs` after changing either.
-- Photos go to the `deal-images` bucket under `${userId}/…` (RLS restricts writes to the owner). The `submit_deal` RPC creates the deal; orphaned photos are cleaned up if the RPC fails.
-- **Store chains (KAN-67 storage, KAN-68 display):** `locations.brand_id` links a store to a chain and `deals.brand_id` marks an offer as chain-wide; both are nullable (NULL = standalone store / normal single-store deal). A chain-wide offer is stored once: `deals.brand_id` is set and `deals.location_id` keeps the reporting store, which is always required. `deals_validate_brand_scope` rejects a row whose `brand_id` does not match the reporting store's chain, and clients cannot write `deals.brand_id` directly, so the scope is fixed at creation. `locations_near` returns `brand_id`/`brand_name`, and Step 3 shows the „Dodaj ofertę do wszystkich sklepów w sieci” checkbox only for linked stores. The client sends only `p_apply_to_all_stores`; `submit_deal` derives the brand from the selected store and never accepts a client brand id, and caps chain-wide submissions at 3 per user per 24 hours. `deals_near` and `deals_in_bounds` expand a chain deal into one row per matching branch with an indexed `OR` join (reporting store or any branch of the chain): `location_id`/name/address/coordinates are the displayed branch, while `deal_brand_id`/`deal_brand_name` describe the deal's chain scope (NULL for normal deals, even at a linked store). `Deal.locationId` therefore makes the same deal id appear more than once, so use `dealDisplayKey()` for list keys, map marker ids and local cache keys; votes, bookmarks and details routes still use the real `deal.id`. Details accept an optional `locationId` route param and `fetchDealById` only uses that branch when it belongs to the deal's brand.
+- A shared Polish profanity filter (`src/lib/profanity.ts`) runs locally before submission. The database mirrors it with its own dictionary — keep both aligned (see `supabase/AGENTS.md`).
+- Duplicate active promotions are blocked locally in Step 2 and before upload by `features/deals/duplicateDeal.ts` (with `features/deals/dealTitleSimilarity.ts` and `src/lib/polish-stopwords.ts`, a dictionary synced to `public.polish_stopwords`). Postgres `find_duplicate_deal` and `submit_deal` enforce the same rules authoritatively (SQLSTATE `23505`, `detail` = existing title) before creating custom locations; expired and rejected deals do not block re-submission. The client rule checks the same store, within `10 m`, and active store-chain coverage. Test with `node --test apps/mobile/src/features/deals/duplicateDeal.test.mjs`; backend tests are listed in [`supabase/AGENTS.md`](supabase/AGENTS.md).
+- Photos go to the `deal-images` bucket under `${userId}/…`; the `submit_deal` RPC creates the deal, and orphaned photos are cleaned up if the RPC fails. Bucket RLS and server-side image validation are described in `supabase/AGENTS.md`.
+- **Store chains (KAN-67 storage, KAN-68 display):** the client sends only `p_apply_to_all_stores`; the database derives the brand from the selected store and expands a chain-wide deal into branches at read time. In the form, Step 3 shows the „Dodaj ofertę do wszystkich sklepów w sieci” checkbox only for stores returned by `locations_near` with a `brand_id`. `Deal.locationId` makes the same deal id appear more than once, so use `dealDisplayKey()` for list keys, map marker ids and local cache keys; votes, bookmarks and details routes still use the real `deal.id`. Details accept an optional `locationId` route param, and `fetchDealById` only uses that branch when it belongs to the deal's brand. Storage schema and RPC behavior are in [`supabase/AGENTS.md`](supabase/AGENTS.md).
 
 ## Gotchas
 
 - **Windows line endings:** with `core.autocrlf=true`, files are checked out with CRLF, and Prettier (which expects LF) flags them. The hook then rejects files you edited. Run `npm run format`, or `npx prettier --write <files>`, before committing. To check without rewriting, use `npx prettier --check --end-of-line auto .`.
 - **Several clones on one machine:** Metro's cache is shared between clones. If the map fails with `Unable to resolve "../<other-clone>/…/DealsMap.tsx"`, restart with `cd apps/mobile && npx expo start --clear`. `npm run mobile -- --clear` does not forward the flag.
 - **Alerts:** import `Alert` from `@/lib/alert`, not `react-native`. Native platforms use the system alert; web uses SweetAlert2. Web alerts support up to two buttons.
-- **Email confirmation:** local email signups require a six-digit confirmation code. View messages in the Mailpit UI at `http://127.0.0.1:54324`. After changing `supabase/config.toml`, restart Supabase with `npm run supabase:stop` and `npm run supabase:start`; a database reset is not needed. The seeded users are already confirmed.
-- **Registration profiles (KAN-47):** the `auth.users` trigger copies optional `first_name`, `last_name` and `username` metadata into a new profile; otherwise it generates a unique username. Existing profiles are not overwritten. Test with `node --test supabase/tests/registration-profile.test.mjs` and `docker exec -i supabase_db_lappkaOkazji psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/registration_profile.sql` against local Supabase.
-- **Seed regression:** run `node --test supabase/tests/seed.test.mjs` against local Supabase to check fresh seeded users, repeat loading, and profile recovery. It temporarily deletes seeded users and related rows inside a rolled-back transaction, so run it when those rows are not in use.
-- **Guest mode (KAN-63):** „Kontynuuj jako gość” lets people browse without an account (`isGuest` in `useAuthSession()`). Wrap every action that needs an account (voting, bookmarking, adding deals) with `useRequireAccount()` from `@/lib/auth-session`. An account action opens auth without discarding the guest's current screen; after sign-in or email confirmation, navigation returns there. Update the allowlist in `auth-navigation.ts` when adding routes that can be restored after sign-in.
 - **Expo Go can't connect:** turn off your VPN or try `npx expo start --tunnel`.
-- **Personal data masking (KAN-35):** `authenticated` can no longer select `profiles.first_name` / `last_name` (column grants; `select("*")` on `profiles` fails with `42501`). Read them through `get_my_personal_data_masked()` (starred, e.g. `K*****`, `k****@e****.com`) or `reveal_my_personal_data(p_password)`, which checks the password in the database and returns `status` = `ok`, `invalid_password` or `too_many_attempts` (5 wrong passwords per 15 minutes). The UI is `PersonalDataCard` in the profile. Never log the reveal request. Test with `node --test supabase/tests/personal-data-masking.test.mjs` against local Supabase.
-- **Admin panel (KAN-66):** route `/admin` (linked from `ProfileScreen` for active `is_admin` accounts). `profiles.is_admin`, `is_banned`, `ban_reason`, `banned_at` are readable by the owner via column `SELECT` grants but never client-updatable. Admins review reported/hidden deals (`admin_list_moderation_deals`, `admin_moderate_deal`), manage `brands` and `coupons` via admin RLS policies, and manage users (`admin_list_users`, `admin_set_user_ban`, `admin_set_user_verified`). Banned users are blocked by `private.reject_banned_user()` triggers on `deals`, `deal_reports`, and `deal_votes`. Test with `node --test supabase/tests/admin-panel.test.mjs` against local Supabase.
 - **Optional deal prices (`null` / `undefined` vs `0`):** in `public.deals`, `price` is nullable (`null` = price not specified, e.g. `-30%` or `2+1`; `0` = `"Gratis"`). Always guard with `price != null` before relational comparisons (`>`, `<`, `<=`, `>=`) or `"Gratis"` fallbacks: in JS, `undefined > 0` evaluates to `false` (so an unguarded `price > 0 ? formatPrice(price) : "Gratis"` wrongly labels missing prices as `"Gratis"`), while `null` coerces to `0` (`null >= 0` and `null <= oldPrice` are `true`, which would miscalculate discounts as `100%`). Prefer `PriceTag` or explicit `price === 0` / `price != null` checks.
+- **Backend gotchas:** local Supabase/Mailpit setup, seed regression, personal-data masking, admin panel, profanity/duplicate alignment and backend test commands are in [`supabase/AGENTS.md`](supabase/AGENTS.md).
 
 ## Git
 
@@ -174,5 +162,6 @@ Helpers:
 
 ## Documentation
 
-- Keep `AGENTS.md` accurate about features, setup, architecture and how to run the project. Update it in the same task when behavior changes, and never describe mocks or plans as done.
+- Keep `AGENTS.md` accurate about the mobile app's features, setup, architecture and how to run the project. Update it in the same task when behavior changes, and never describe mocks or plans as done.
+- Keep [`supabase/AGENTS.md`](supabase/AGENTS.md) accurate about the backend, database schema, RPCs, security model and test commands. Update it in the same task when SQL or backend behavior changes.
 - Don't duplicate volatile details (versions, script lists, file inventories); point to `package.json` and the source instead.
