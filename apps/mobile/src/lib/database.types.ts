@@ -409,6 +409,19 @@ export type Database = {
         };
         Relationships: [];
       };
+      polish_stopwords: {
+        Row: {
+          word: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          word: string;
+        };
+        Update: {
+          word?: string;
+        };
+        Relationships: [];
+      };
       profanity_words: {
         Row: {
           word: string;
@@ -550,7 +563,15 @@ export type Database = {
         Args: { p_is_verified: boolean; p_user_id: string };
         Returns: undefined;
       };
+      are_similar_deal_titles: {
+        Args: { p_title_a: string; p_title_b: string };
+        Returns: boolean;
+      };
       contains_profanity: { Args: { p_text: string }; Returns: boolean };
+      deal_product_tokens_match: {
+        Args: { p_a: string; p_b: string };
+        Returns: boolean;
+      };
       deals_in_bounds: {
         Args: {
           p_center_lat?: number;
@@ -623,6 +644,22 @@ export type Database = {
           valid_until: string;
         }[];
       };
+      find_duplicate_deal: {
+        Args: {
+          p_apply_to_all_stores?: boolean;
+          p_location_id?: string;
+          p_location_latitude?: number;
+          p_location_longitude?: number;
+          p_location_name?: string;
+          p_title: string;
+        };
+        Returns: {
+          distance_m: number;
+          id: string;
+          location_name: string;
+          title: string;
+        }[];
+      };
       get_my_personal_data_masked: {
         Args: Record<PropertyKey, never>;
         Returns: {
@@ -656,6 +693,10 @@ export type Database = {
           longitude: number;
           name: string;
         }[];
+      };
+      normalize_deal_product_tokens: {
+        Args: { p_title: string };
+        Returns: string[];
       };
       report_deal: {
         Args: { p_deal_id: string; p_reason?: string };

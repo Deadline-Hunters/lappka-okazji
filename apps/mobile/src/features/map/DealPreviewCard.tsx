@@ -7,9 +7,17 @@ import { DealVoteButtons } from "@/features/deals/components/DealVoteButtons";
 import { CATEGORIES, discountPercent, type Deal } from "@/features/deals/types";
 import { formatHunters, formatTimeAgo } from "@/lib/format";
 import { distanceInMeters, formatDistance, type LatLng } from "@/lib/geo";
+import { mapMessages } from "@/messages";
 import { colors, radius, spacing } from "@/theme";
 
 import type { Vote } from "./types";
+
+type GroupPosition = {
+  index: number;
+  count: number;
+  onPrevious: () => void;
+  onNext: () => void;
+};
 
 type Props = {
   deal: Deal;
@@ -18,6 +26,7 @@ type Props = {
   onVote: (vote: Vote) => void;
   onClose: () => void;
   onPress: () => void;
+  groupPosition?: GroupPosition;
 };
 
 function formatValidUntil(iso: string | null) {
@@ -41,6 +50,7 @@ export function DealPreviewCard({
   onVote,
   onClose,
   onPress,
+  groupPosition,
 }: Props) {
   const category = CATEGORIES[deal.category];
   const discount = discountPercent(deal);
@@ -53,6 +63,36 @@ export function DealPreviewCard({
 
   return (
     <Card elevation="lg" bordered={false} style={styles.card}>
+      {groupPosition && groupPosition.count > 1 ? (
+        <View style={styles.groupBar}>
+          <IconButton
+            icon="chevron-back"
+            size="sm"
+            variant="surface"
+            color={colors.text}
+            onPress={groupPosition.onPrevious}
+            accessibilityLabel={
+              mapMessages.info.previousGroupedDealAccessibilityLabel
+            }
+          />
+          <Text style={styles.groupLabel} numberOfLines={1}>
+            {mapMessages.info.groupedDealsLabel(
+              groupPosition.index + 1,
+              groupPosition.count,
+            )}
+          </Text>
+          <IconButton
+            icon="chevron-forward"
+            size="sm"
+            variant="surface"
+            color={colors.text}
+            onPress={groupPosition.onNext}
+            accessibilityLabel={
+              mapMessages.info.nextGroupedDealAccessibilityLabel
+            }
+          />
+        </View>
+      ) : null}
       <View style={styles.header}>
         <Pressable
           onPress={onPress}
@@ -140,6 +180,23 @@ const styles = StyleSheet.create({
   card: {
     borderRadius: radius.lg,
     gap: spacing.sm,
+  },
+  groupBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: spacing.sm,
+    paddingHorizontal: spacing.xs,
+    paddingVertical: spacing.xs,
+    borderRadius: radius.md,
+    backgroundColor: colors.surfaceMuted,
+  },
+  groupLabel: {
+    flex: 1,
+    textAlign: "center",
+    fontSize: 13,
+    fontWeight: "600",
+    color: colors.primaryDark,
   },
   header: {
     flexDirection: "row",

@@ -70,6 +70,10 @@ test("parameterized message formatters produce expected Polish strings", () => {
     dealsMessages.states.emptySearchMessage("kawa"),
     "Nie znaleziono ofert pasujących do „kawa”. Spróbuj użyć innych słów kluczowych lub zmienić filtry.",
   );
+  assert.equal(
+    dealsMessages.errors.duplicateDealWithTitle("Kawa Latte"),
+    "Podobna okazja („Kawa Latte”) jest już aktywna w tym miejscu.",
+  );
 
   assert.equal(
     mapMessages.errors.tapToRetry("Błąd połączenia."),
@@ -82,6 +86,10 @@ test("parameterized message formatters produce expected Polish strings", () => {
   assert.equal(
     mapMessages.states.emptyCategory(" w kategorii Kawa"),
     "Brak okazji w kategorii Kawa.",
+  );
+  assert.equal(
+    mapMessages.info.groupedDealsLabel(1, 4),
+    "Ta sama promocja · 1 z 4",
   );
 
   assert.equal(

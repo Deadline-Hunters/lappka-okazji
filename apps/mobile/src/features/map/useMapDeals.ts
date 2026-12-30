@@ -1,11 +1,17 @@
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 
 import { quickCategoryOptions } from "@/features/deals/categories";
 import { useLiveDealsSnapshot } from "@/features/deals/services/dealsService";
 import { dealDisplayKey } from "@/features/deals/types";
 import { useCategoryFilter } from "@/features/deals/useCategoryFilter";
 
-import { dealToMarker, matchesMapFilter } from "./mapDeals";
+import { matchesMapFilter } from "./mapDeals";
+import {
+  clusterPinGroups,
+  INITIAL_MAP_ZOOM,
+  mapPinItemToMarker,
+} from "./pinCluster";
+import { groupDealsForMap } from "./pinGrouping";
 import { useViewportDeals } from "./useViewportDeals";
 import { mergeDealsInArea } from "./viewportBounds";
 
@@ -31,8 +37,15 @@ export function useMapDeals() {
   );
 
   const [query, setQuery] = useState("");
+  const [zoom, setZoom] = useState(INITIAL_MAP_ZOOM);
   const { category, setCategory, isDefault, favorites, hasFavorites } =
     useCategoryFilter();
+
+  const onZoomChange = useCallback(async (nextZoom: number) => {
+    if (Number.isFinite(nextZoom)) {
+      setZoom(nextZoom);
+    }
+  }, []);
 
   const visibleDeals = useMemo(
     () =>
@@ -41,7 +54,15 @@ export function useMapDeals() {
       ),
     [deals, query, category, favorites],
   );
-  const markers = useMemo(() => visibleDeals.map(dealToMarker), [visibleDeals]);
+  const groups = useMemo(() => groupDealsForMap(visibleDeals), [visibleDeals]);
+  const mapItems = useMemo(
+    () => clusterPinGroups(groups, zoom),
+    [groups, zoom],
+  );
+  const markers = useMemo(
+    () => mapItems.map((item) => mapPinItemToMarker(item)),
+    [mapItems],
+  );
   const categoryOptions = useMemo(
     () => quickCategoryOptions(deals, category, hasFavorites),
     [deals, category, hasFavorites],
@@ -55,10 +76,14 @@ export function useMapDeals() {
 
   return {
     viewport,
+    zoom,
+    onZoomChange,
     // All loaded deals, before the search and the category filter.
     deals,
     liveDeals,
     visibleDeals,
+    groups,
+    mapItems,
     markers,
     categoryOptions,
     query,

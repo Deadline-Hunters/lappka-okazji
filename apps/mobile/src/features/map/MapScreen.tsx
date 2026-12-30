@@ -1,16 +1,8 @@
 import { router } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  Image,
-  Keyboard,
-  Linking,
-  Pressable,
-  StyleSheet,
-  View,
-} from "react-native";
+import { Keyboard, Linking, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { useRequireAccount } from "@/lib/auth-session";
 import { FilterChips } from "@/components/FilterChips";
 import { FilterSheet } from "@/components/FilterSheet";
 import { IconButton } from "@/components/IconButton";
@@ -20,19 +12,21 @@ import {
   type CategoryFilter,
 } from "@/features/deals/categories";
 import { useDealsInteraction } from "@/features/deals/deals-interaction";
-import { dealDisplayKey, type Deal } from "@/features/deals/types";
+import type { Deal } from "@/features/deals/types";
+import { useRequireAccount } from "@/lib/auth-session";
 import { DEFAULT_CENTER } from "@/lib/geo";
-import { colors, radius, spacing } from "@/theme";
+import { colors, spacing } from "@/theme";
 
-import { DealPreviewCard } from "./DealPreviewCard";
 import DealsMap from "./DealsMap";
+import { MapDealPreview } from "./MapDealPreview";
 import { MapNotices } from "./MapNotices";
 import { emptyResultsMessage } from "./mapDeals";
-import { mapShadow } from "./mapStyles";
+import { INITIAL_MAP_ZOOM } from "./pinCluster";
 import type { Vote } from "./types";
 import { useDealFocus } from "./useDealFocus";
 import { useFitResults, useMapCamera, USER_ZOOM } from "./useMapCamera";
 import { useMapDeals } from "./useMapDeals";
+import { useMapSelection } from "./useMapSelection";
 import { useUserLocation } from "./useUserLocation";
 
 export function MapScreen() {
@@ -40,9 +34,13 @@ export function MapScreen() {
   const { location, status, refresh } = useUserLocation();
   const {
     viewport,
+    zoom,
+    onZoomChange,
     deals,
     liveDeals,
     visibleDeals,
+    groups,
+    mapItems,
     markers,
     categoryOptions,
     query,
@@ -56,27 +54,29 @@ export function MapScreen() {
     shouldFitResults,
     filterKey,
   } = useMapDeals();
-  const [selectedDealKey, setSelectedDealKey] = useState<string | null>(null);
+  const {
+    selectedDeal,
+    selectedMarkerId,
+    groupPosition,
+    selectDeal,
+    clearSelection,
+    handleMarkerPress,
+  } = useMapSelection({ groups, mapItems, zoom, flyTo });
   const [filtersVisible, setFiltersVisible] = useState(false);
   const { votes, toggleVote } = useDealsInteraction();
   const requireAccount = useRequireAccount();
   const hasCenteredOnUser = useRef(false);
 
-  // A deal hidden by the search or the category filter also closes its card.
-  const selectedDeal =
-    visibleDeals.find((deal) => dealDisplayKey(deal) === selectedDealKey) ??
-    null;
-
-  useFitResults(shouldFitResults, filterKey, visibleDeals, showResults);
+  useFitResults(shouldFitResults, filterKey, groups, showResults);
 
   const handleFocus = useCallback(
     (deal: Deal) => {
       // An opened deal wins over the first jump to the user's position.
       hasCenteredOnUser.current = true;
-      setSelectedDealKey(dealDisplayKey(deal));
+      selectDeal(deal);
       flyTo(deal.location, USER_ZOOM);
     },
-    [flyTo],
+    [flyTo, selectDeal],
   );
   useDealFocus({
     deals,
@@ -95,21 +95,10 @@ export function MapScreen() {
     }
   }, [location, flyTo]);
 
-  // Callbacks passed to a DOM component must be async.
-  const handleMarkerPress = useCallback(
-    async (id: string) => {
-      Keyboard.dismiss();
-      setSelectedDealKey(id);
-      const deal = deals.find((item) => dealDisplayKey(item) === id);
-      if (deal) flyTo(deal.location);
-    },
-    [deals, flyTo],
-  );
-
   const handleMapPress = useCallback(async () => {
     Keyboard.dismiss();
-    setSelectedDealKey(null);
-  }, []);
+    clearSelection();
+  }, [clearSelection]);
 
   const handleCategorySelect = useCallback(
     (next: CategoryFilter) => {
@@ -135,7 +124,6 @@ export function MapScreen() {
     if (fresh) {
       flyTo(fresh, USER_ZOOM);
     }
-    // The camera move reports new bounds, which loads the deals there.
   }, [refresh, location, flyTo]);
 
   // One vote per deal: tapping the same button again takes the vote back.
@@ -150,7 +138,6 @@ export function MapScreen() {
   );
 
   const insets = useSafeAreaInsets();
-
   const showEmptyMessage =
     !viewport.isLoading &&
     viewport.area !== null &&
@@ -162,14 +149,16 @@ export function MapScreen() {
       <View style={styles.mapArea}>
         <DealsMap
           initialCenter={DEFAULT_CENTER}
+          initialZoom={INITIAL_MAP_ZOOM}
           markers={markers}
           userLocation={location}
-          selectedMarkerId={selectedDeal ? dealDisplayKey(selectedDeal) : null}
+          selectedMarkerId={selectedMarkerId}
           camera={camera}
           onMarkerPress={handleMarkerPress}
           onMapPress={handleMapPress}
           onOpenUrl={handleOpenUrl}
           onBoundsChange={viewport.onBoundsChange}
+          onZoomChange={onZoomChange}
           dom={{ style: styles.map, scrollEnabled: false }}
         />
 
@@ -231,46 +220,14 @@ export function MapScreen() {
         </View>
 
         {selectedDeal ? (
-          <View style={styles.preview}>
-            {selectedDeal.imageUrl ? (
-              <Pressable
-                onPress={() =>
-                  router.push({
-                    pathname: "/deals/[id]",
-                    params: {
-                      id: selectedDeal.id,
-                      locationId: selectedDeal.locationId,
-                    },
-                  })
-                }
-                style={styles.previewImageCard}
-                accessibilityRole="button"
-                accessibilityLabel={`Zdjęcie okazji: ${selectedDeal.title}`}
-              >
-                <Image
-                  source={{ uri: selectedDeal.imageUrl }}
-                  style={styles.previewImage}
-                  resizeMode="cover"
-                />
-              </Pressable>
-            ) : null}
-            <DealPreviewCard
-              deal={selectedDeal}
-              userLocation={location}
-              vote={votes[selectedDeal.id] ?? null}
-              onVote={(vote) => handleVote(selectedDeal.id, vote)}
-              onClose={handleMapPress}
-              onPress={() =>
-                router.push({
-                  pathname: "/deals/[id]",
-                  params: {
-                    id: selectedDeal.id,
-                    locationId: selectedDeal.locationId,
-                  },
-                })
-              }
-            />
-          </View>
+          <MapDealPreview
+            deal={selectedDeal}
+            userLocation={location}
+            vote={votes[selectedDeal.id] ?? null}
+            onVote={(vote) => handleVote(selectedDeal.id, vote)}
+            onClose={handleMapPress}
+            groupPosition={groupPosition}
+          />
         ) : null}
       </View>
       <FilterSheet
@@ -321,25 +278,5 @@ const styles = StyleSheet.create({
   },
   controlsCol: {
     gap: spacing.sm,
-  },
-  preview: {
-    position: "absolute",
-    left: spacing.lg,
-    right: spacing.lg,
-    gap: spacing.xs,
-    // Above the OSM attribution bar - the tile policy forbids covering it.
-    bottom: spacing.lg + 20,
-  },
-  previewImageCard: {
-    height: 112,
-    borderRadius: radius.lg,
-    overflow: "hidden",
-    backgroundColor: colors.surfaceMuted,
-    elevation: 4,
-    ...mapShadow,
-  },
-  previewImage: {
-    width: "100%",
-    height: "100%",
   },
 });

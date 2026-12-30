@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { registerHooks } from "node:module";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 
 const MOCK_KEY = Symbol.for("kan83.dealSubmissionService.mocks");
+const srcUrl = new URL("../../../", import.meta.url);
 
 globalThis[MOCK_KEY] = {
   supabase: {
@@ -20,6 +23,7 @@ globalThis[MOCK_KEY] = {
   deleteDealImage: async () => {
     throw new Error("Unexpected deleteDealImage() call");
   },
+  getLiveDealsState: () => ({ deals: [], isLoading: false, error: null }),
   recordSubmittedDeal: () => {
     throw new Error("Unexpected recordSubmittedDeal() call");
   },
@@ -39,52 +43,40 @@ registerHooks({
     if (specifier === "@/lib/query-cache") {
       return { url: "mock:deal-submission-query-cache", shortCircuit: true };
     }
-    if (specifier === "@/lib/geo") {
+    if (
+      specifier === "./dealImageService" &&
+      context.parentURL?.includes("/features/deals/services/")
+    ) {
       return {
-        url: new URL("../../../lib/geo.ts", import.meta.url).href,
-        shortCircuit: true,
-      };
-    }
-    if (specifier === "@/lib/profanity") {
-      return {
-        url: new URL("../../../lib/profanity.ts", import.meta.url).href,
-        shortCircuit: true,
-      };
-    }
-    if (specifier === "@/messages") {
-      return {
-        url: new URL("../../../messages/index.ts", import.meta.url).href,
+        url: "mock:deal-submission-image-service",
         shortCircuit: true,
       };
     }
     if (
-      specifier.startsWith("./") &&
-      !specifier.endsWith(".ts") &&
-      context.parentURL?.endsWith("/messages/index.ts")
+      specifier === "./dealsCache" &&
+      context.parentURL?.includes("/features/deals/services/")
     ) {
-      return nextResolve(`${specifier}.ts`, context);
+      return { url: "mock:deal-submission-deals-cache", shortCircuit: true };
     }
-    if (context.parentURL?.endsWith("/dealSubmissionService.ts")) {
-      if (specifier === "./dealImageService") {
-        return {
-          url: "mock:deal-submission-image-service",
-          shortCircuit: true,
-        };
-      }
-      if (specifier === "./dealsCache") {
-        return { url: "mock:deal-submission-deals-cache", shortCircuit: true };
-      }
-      if (specifier === "./dealsService") {
-        return {
-          url: "mock:deal-submission-deals-service",
-          shortCircuit: true,
-        };
-      }
-      if (specifier === "../validation/dealFormValidation") {
-        return nextResolve("../validation/dealFormValidation.ts", context);
-      }
-      if (specifier === "./dealSubmissionFlow") {
-        return nextResolve("./dealSubmissionFlow.ts", context);
+    if (
+      specifier === "./dealsService" &&
+      context.parentURL?.includes("/features/deals/services/")
+    ) {
+      return {
+        url: "mock:deal-submission-deals-service",
+        shortCircuit: true,
+      };
+    }
+
+    const fromTs = context.parentURL?.endsWith(".ts");
+    if (specifier.startsWith("@/") || (fromTs && specifier.startsWith("."))) {
+      const base = specifier.startsWith("@/")
+        ? new URL(specifier.slice(2), srcUrl)
+        : new URL(specifier, context.parentURL);
+      for (const candidate of [`${base.href}.ts`, `${base.href}/index.ts`]) {
+        if (existsSync(fileURLToPath(candidate))) {
+          return { url: candidate, shortCircuit: true };
+        }
       }
     }
     return nextResolve(specifier, context);
@@ -132,6 +124,7 @@ export const deleteDealImage = (...args) => globalThis[key].deleteDealImage(...a
         format: "module",
         shortCircuit: true,
         source: `const key = Symbol.for("kan83.dealSubmissionService.mocks");
+export const getLiveDealsState = (...args) => globalThis[key].getLiveDealsState(...args);
 export const recordSubmittedDeal = (...args) => globalThis[key].recordSubmittedDeal(...args);`,
       };
     }
@@ -185,6 +178,13 @@ function setupMocks(overrides = {}) {
   globalThis[MOCK_KEY] = {
     supabase: {
       rpc: async (fn, args) => {
+        if (fn === "find_duplicate_deal") {
+          calls.push("dup-check");
+          if (overrides.findDuplicateRpc) {
+            return overrides.findDuplicateRpc(fn, args);
+          }
+          return { data: [], error: null };
+        }
         calls.push("rpc");
         state.rpcCalls.push({ fn, args });
         if (overrides.rpc) return overrides.rpc(fn, args);
@@ -213,6 +213,11 @@ function setupMocks(overrides = {}) {
       calls.push("delete");
       state.deletedPaths.push(path);
     },
+    getLiveDealsState: () => ({
+      deals: overrides.liveDeals ?? [],
+      isLoading: false,
+      error: null,
+    }),
     recordSubmittedDeal: (deal) => {
       calls.push("record");
       state.recordedDeals.push(deal);
@@ -446,6 +451,24 @@ test("submitDeal maps every RPC error to Polish messages and cleans up uploaded 
       rpcError: { code: "XX000", message: "internal secret postgres details" },
       expectedMessage: dealsMessages.errors.publishFailed,
     },
+    {
+      label: "duplicate active deal by 23505 with details",
+      rpcError: {
+        code: "23505",
+        message: "duplicate active deal nearby",
+        details: "Kawa mrożona -30%",
+      },
+      expectedMessage:
+        dealsMessages.errors.duplicateDealWithTitle("Kawa mrożona -30%"),
+    },
+    {
+      label: "duplicate active deal by message without details",
+      rpcError: {
+        code: "P0001",
+        message: "duplicate active deal nearby",
+      },
+      expectedMessage: dealsMessages.errors.duplicateDeal,
+    },
   ];
 
   for (const spec of errorCases) {
@@ -470,4 +493,52 @@ test("submitDeal maps every RPC error to Polish messages and cleans up uploaded 
     assert.deepEqual(state.invalidatedArgs, [], spec.label);
     assert.deepEqual(state.fetchedArgs, [], spec.label);
   }
+});
+
+test("submitDeal blocks duplicates from liveDeals and pre-upload RPC without uploading images", async () => {
+  const existingDeal = {
+    id: "existing-1",
+    title: "Kawa przelewowa -20%",
+    storeName: "Kawiarnia Rynek",
+    address: "Rynek 1",
+    category: "kawa",
+    location: { latitude: 50.07, longitude: 19.95 },
+    validUntil: null,
+    createdAt: "2026-12-29T08:00:00.000Z",
+    confirmations: 3,
+    denials: 0,
+  };
+
+  const localState = setupMocks({ liveDeals: [existingDeal] });
+  await assert.rejects(
+    submitDeal(makeFormData(), "user-dup"),
+    (err) =>
+      err.message ===
+      dealsMessages.errors.duplicateDealWithTitle("Kawa przelewowa -20%"),
+  );
+  assert.deepEqual(localState.calls, []);
+  assert.deepEqual(localState.uploadedWith, []);
+
+  const remoteState = setupMocks({
+    findDuplicateRpc: () => ({
+      data: [
+        {
+          id: "remote-1",
+          title: "Kawa przelewowa 2 za 1",
+          location_name: "Kawiarnia Rynek",
+          distance_m: 4,
+        },
+      ],
+      error: null,
+    }),
+  });
+  await assert.rejects(
+    submitDeal(makeFormData(), "user-dup"),
+    (err) =>
+      err.message ===
+      dealsMessages.errors.duplicateDealWithTitle("Kawa przelewowa 2 za 1"),
+  );
+  assert.deepEqual(remoteState.calls, ["dup-check"]);
+  assert.deepEqual(remoteState.uploadedWith, []);
+  assert.deepEqual(remoteState.rpcCalls, []);
 });
