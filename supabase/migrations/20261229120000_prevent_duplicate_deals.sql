@@ -520,6 +520,9 @@ begin
     )::geography;
   end if;
 
+  -- Serialize submissions so that two concurrent requests cannot both pass the duplicate check.
+  perform pg_advisory_xact_lock(hashtextextended('submit_deal', 0));
+  
   -- Check for duplicate active promotions before inserting any custom location row.
   select dup.title
   into v_duplicate_title
