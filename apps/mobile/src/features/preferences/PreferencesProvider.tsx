@@ -9,10 +9,17 @@ import {
   type ReactNode,
 } from "react";
 
+import { useAuthSession } from "@/lib/auth-session";
+import { supabase } from "@/lib/supabase";
 import { preferencesMessages } from "@/messages";
 
 import { preferencesService } from "./services/preferencesService";
-import type { UserPreferencesDto } from "./types";
+import {
+  pushPreferencesToRemote,
+  syncPreferencesOnLoad,
+  type RemotePreferencesClient,
+} from "./services/remotePreferencesSync";
+import { PREFERENCE_CATEGORY_IDS, type UserPreferencesDto } from "./types";
 
 type PreferencesContextValue = {
   preferences: UserPreferencesDto | null;
@@ -26,13 +33,31 @@ type PreferencesContextValue = {
 };
 
 const PreferencesContext = createContext<PreferencesContextValue | null>(null);
+const VALID_CATEGORY_SET = new Set<string>(PREFERENCE_CATEGORY_IDS);
+
+const remotePreferencesClient: RemotePreferencesClient = {
+  fetch: async (userId) =>
+    supabase
+      .from("user_preferences")
+      .select("favorite_categories, notifications_enabled")
+      .eq("user_id", userId)
+      .maybeSingle(),
+  upsert: async (categories, notificationsEnabled) => {
+    const { error } = await supabase.rpc("upsert_my_preferences", {
+      p_favorite_categories: categories,
+      p_notifications_enabled: notificationsEnabled,
+    });
+    return { error };
+  },
+};
 
 /**
- * Shared preferences state, so a change in Preferencje reaches other tabs (e.g. Mapa) at once.
- * Optimistic updates: the UI changes immediately and a failed save shows an error with
- * a retry, keeping the user's choice on screen.
+ * Shared preferences state, synced with Supabase `user_preferences` for
+ * signed-in accounts while keeping `LocalPreferencesService` for guests and
+ * offline fallback.
  */
 export function PreferencesProvider({ children }: { children: ReactNode }) {
+  const userId = useAuthSession().session?.user.id;
   const [preferences, setPreferences] = useState<UserPreferencesDto | null>(
     null,
   );
@@ -51,11 +76,22 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     try {
       // Read only after queued writes landed, so the load sees the newest data.
       await preferencesService.waitForPendingWrites();
-      const loaded = await preferencesService.getPreferences();
+      const local = await preferencesService.getPreferences();
+      const synced = await syncPreferencesOnLoad({
+        userId,
+        local,
+        validCategories: VALID_CATEGORY_SET,
+        remote: remotePreferencesClient,
+      });
+
+      if (synced.shouldPersistLocal) {
+        await preferencesService.savePreferences(synced.preferences);
+      }
+
       // The user changed something while loading: keep their newer value.
       if (changeId.current === startedAt) {
-        latest.current = loaded;
-        setPreferences(loaded);
+        latest.current = synced.preferences;
+        setPreferences(synced.preferences);
       }
     } catch (error) {
       setLoadError(
@@ -66,26 +102,34 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [userId]);
 
   useEffect(() => {
-    reload();
+    void reload();
   }, [reload]);
 
   const retrySave = useCallback(() => {
     if (!latest.current) {
       return;
     }
+    const snapshot = latest.current;
     setSaveFailed(false);
     const saveId = ++changeId.current;
-    preferencesService.savePreferences(latest.current).catch((error) => {
+    Promise.all([
+      preferencesService.savePreferences(snapshot),
+      pushPreferencesToRemote({
+        userId,
+        preferences: snapshot,
+        remote: remotePreferencesClient,
+      }),
+    ]).catch((error) => {
       console.error("Failed to save preferences", error);
       // Only the newest save decides whether the error banner is shown.
       if (saveId === changeId.current) {
         setSaveFailed(true);
       }
     });
-  }, []);
+  }, [userId]);
 
   const update = useCallback(
     (change: (current: UserPreferencesDto) => UserPreferencesDto) => {

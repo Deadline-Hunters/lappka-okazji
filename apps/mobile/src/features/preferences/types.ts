@@ -6,10 +6,12 @@ import { CATEGORIES, type DealCategory } from "@/features/deals/types";
  */
 export interface UserPreferencesDto {
   favoriteCategories: DealCategory[];
+  notificationsEnabled: boolean;
 }
 
 export const DEFAULT_PREFERENCES: UserPreferencesDto = {
   favoriteCategories: [],
+  notificationsEnabled: true,
 };
 
 // Object.keys loses the key type, but CATEGORIES is a Record<DealCategory, ...>.

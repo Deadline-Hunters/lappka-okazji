@@ -199,6 +199,68 @@ export type Database = {
           },
         ];
       };
+      deal_notifications: {
+        Row: {
+          category_id: string;
+          created_at: string;
+          deal_id: string;
+          deal_title: string;
+          deliver_at: string;
+          delivered_at: string | null;
+          id: string;
+          is_early_access: boolean;
+          location_name: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          category_id: string;
+          created_at?: string;
+          deal_id: string;
+          deal_title: string;
+          deliver_at: string;
+          delivered_at?: string | null;
+          id?: string;
+          is_early_access?: boolean;
+          location_name: string;
+          user_id: string;
+        };
+        Update: {
+          category_id?: string;
+          created_at?: string;
+          deal_id?: string;
+          deal_title?: string;
+          deliver_at?: string;
+          delivered_at?: string | null;
+          id?: string;
+          is_early_access?: boolean;
+          location_name?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "deal_notifications_category_id_fkey";
+            columns: ["category_id"];
+            isOneToOne: false;
+            referencedRelation: "categories";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "deal_notifications_deal_id_fkey";
+            columns: ["deal_id"];
+            isOneToOne: false;
+            referencedRelation: "deals";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "deal_notifications_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       deal_reports: {
         Row: {
           created_at: string;
@@ -544,11 +606,81 @@ export type Database = {
         };
         Relationships: [];
       };
+      user_preferences: {
+        Row: {
+          favorite_categories: string[];
+          notifications_enabled: boolean;
+          updated_at: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          favorite_categories?: string[];
+          notifications_enabled?: boolean;
+          updated_at?: string;
+          user_id: string;
+        };
+        Update: {
+          favorite_categories?: string[];
+          notifications_enabled?: boolean;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "user_preferences_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: true;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      user_push_tokens: {
+        Row: {
+          created_at: string;
+          id: string;
+          platform: string;
+          token: string;
+          updated_at: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          id?: string;
+          platform: string;
+          token: string;
+          updated_at?: string;
+          user_id: string;
+        };
+        Update: {
+          created_at?: string;
+          id?: string;
+          platform?: string;
+          token?: string;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "user_push_tokens_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
     };
     Views: {
       [_ in never]: never;
     };
     Functions: {
+      acknowledge_deal_notifications: {
+        Args: { p_notification_ids: string[] };
+        Returns: number;
+      };
       admin_list_moderation_deals: {
         Args: { p_filter?: string; p_limit?: number; p_offset?: number };
         Returns: {
@@ -642,6 +774,20 @@ export type Database = {
           coupon_id: string;
           qr_code: string;
           total_quantity: number;
+        }[];
+      };
+      claim_due_push_notifications: {
+        Args: { p_limit?: number };
+        Returns: {
+          category_id: string;
+          deal_id: string;
+          deal_title: string;
+          is_early_access: boolean;
+          location_name: string;
+          notification_id: string;
+          platform: string;
+          push_token: string;
+          user_id: string;
         }[];
       };
       contains_profanity: { Args: { p_text: string }; Returns: boolean };
@@ -783,6 +929,18 @@ export type Database = {
           valid_until: string;
         }[];
       };
+      list_due_deal_notifications: {
+        Args: { p_limit?: number };
+        Returns: {
+          category_id: string;
+          deal_id: string;
+          deal_title: string;
+          deliver_at: string;
+          id: string;
+          is_early_access: boolean;
+          location_name: string;
+        }[];
+      };
       locations_near: {
         Args: {
           p_latitude: number;
@@ -804,6 +962,10 @@ export type Database = {
       normalize_deal_product_tokens: {
         Args: { p_title: string };
         Returns: string[];
+      };
+      register_push_token: {
+        Args: { p_platform: string; p_token: string };
+        Returns: undefined;
       };
       report_deal: {
         Args: { p_deal_id: string; p_reason?: string };
@@ -837,6 +999,18 @@ export type Database = {
           p_valid_until?: string;
         };
         Returns: string;
+      };
+      unregister_push_token: { Args: { p_token: string }; Returns: undefined };
+      upsert_my_preferences: {
+        Args: {
+          p_favorite_categories: string[];
+          p_notifications_enabled?: boolean;
+        };
+        Returns: {
+          favorite_categories: string[];
+          notifications_enabled: boolean;
+          updated_at: string;
+        }[];
       };
       verification_net_votes_threshold: {
         Args: Record<PropertyKey, never>;

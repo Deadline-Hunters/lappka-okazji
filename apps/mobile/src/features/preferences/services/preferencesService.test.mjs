@@ -96,6 +96,7 @@ test("serializes concurrent saves in FIFO order so an earlier slow write cannot 
 
   assert.deepEqual(await service.getPreferences(), {
     favoriteCategories: ["kawa", "moda"],
+    notificationsEnabled: true,
   });
 });
 
@@ -117,6 +118,7 @@ test("snapshots payload eagerly so synchronous mutations after savePreferences d
 
   assert.deepEqual(await service.getPreferences(), {
     favoriteCategories: ["kawa"],
+    notificationsEnabled: true,
   });
 });
 
@@ -144,6 +146,7 @@ test("a failed write rejects its caller without blocking subsequent queued write
 
   assert.deepEqual(await service.getPreferences(), {
     favoriteCategories: ["moda"],
+    notificationsEnabled: true,
   });
 });
 
@@ -185,6 +188,7 @@ test("waitForPendingWrites drains writes queued while already waiting and tolera
   assert.equal(waitResolved, true);
   assert.deepEqual(await service.getPreferences(), {
     favoriteCategories: ["rozrywka"],
+    notificationsEnabled: true,
   });
 });
 
