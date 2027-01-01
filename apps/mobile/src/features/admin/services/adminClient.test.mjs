@@ -134,6 +134,7 @@ test("loads moderation deals, moderates a deal, and invalidates admin & coupon c
     brandId: "brand-1",
     categoryId: "kawa",
     title: "Kawa 2 za 1",
+    totalQuantity: 100,
   });
   assert.equal(couponId, "coupon-1");
 

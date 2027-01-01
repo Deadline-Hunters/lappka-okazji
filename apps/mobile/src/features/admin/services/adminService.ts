@@ -30,6 +30,8 @@ const ADMIN_COUPON_SELECT = `
   valid_until,
   code,
   qr_code,
+  total_quantity,
+  claimed_count,
   created_at,
   brands!coupons_brand_id_fkey ( name, logo_url, logo_background ),
   categories!coupons_category_id_fkey ( emoji, label )

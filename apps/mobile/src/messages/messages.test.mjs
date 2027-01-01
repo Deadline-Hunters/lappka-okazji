@@ -56,6 +56,14 @@ test("parameterized message formatters produce expected Polish strings", () => {
     commonMessages.info.copiedCode("LAPPKA20"),
     "Skopiowano kod LAPPKA20",
   );
+  assert.equal(
+    couponsMessages.info.remainingPool(9, 100),
+    "Pozostało 9 z 100 szt.",
+  );
+  assert.equal(
+    adminMessages.validation.couponQuantityBelowClaimed(5),
+    "Pula nie może być mniejsza niż liczba już odebranych kuponów (5).",
+  );
 
   assert.equal(
     dealsMessages.info.shareMessage(

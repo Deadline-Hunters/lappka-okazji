@@ -60,6 +60,8 @@ export interface AdminCoupon {
   validUntil: string | null;
   code: string | null;
   qrCode: string | null;
+  totalQuantity: number;
+  claimedCount: number;
   createdAt: string;
 }
 
@@ -82,6 +84,7 @@ export interface UpsertCouponInput {
   validUntil?: string | null;
   code?: string | null;
   qrCode?: string | null;
+  totalQuantity: number;
 }
 
 export interface ModerationDealItem {

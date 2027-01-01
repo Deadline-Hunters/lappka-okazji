@@ -76,6 +76,27 @@ test("the QR chip keeps only coupons with a QR payload", () => {
   );
 });
 
+test("code and QR chips match unclaimed coupons via hasCode and hasQrCode", () => {
+  const coupons = [
+    coupon({ id: "plain", hasCode: false, hasQrCode: false }),
+    coupon({ id: "unclaimed-code", hasCode: true, hasQrCode: false }),
+    coupon({ id: "unclaimed-qr", hasCode: false, hasQrCode: true }),
+  ];
+
+  assert.deepEqual(
+    coupons
+      .filter((item) => matchesCouponFilter(item, "code", NOW))
+      .map((item) => item.id),
+    ["unclaimed-code"],
+  );
+  assert.deepEqual(
+    coupons
+      .filter((item) => matchesCouponFilter(item, "qr", NOW))
+      .map((item) => item.id),
+    ["unclaimed-qr"],
+  );
+});
+
 test("ending soon keeps coupons that expire within a week", () => {
   const coupons = [
     coupon({ id: "soon", validUntil: expiresIn(6) }),

@@ -26,10 +26,31 @@ export type Coupon = {
   /** ISO date after which the coupon can no longer be used. */
   validUntil?: string;
 
-  /** Optional text code the user can show or type at checkout. */
+  /** Optional text code the user can show or type at checkout (present after claim). */
   code?: string;
-  /** Optional payload encoded into the QR code popup. */
+  /** Optional payload encoded into the QR code popup (present after claim). */
   qrCode?: string;
+
+  /** Total pool size of this coupon. */
+  totalQuantity?: number;
+  /** How many units have been claimed across all users. */
+  claimedCount?: number;
+  /** Number of final units reserved for verified users (10%, rounded up). */
+  reservedQuantity?: number;
+  /** Whether the coupon defines a text code (even before claiming). */
+  hasCode?: boolean;
+  /** Whether the coupon defines a QR code (even before claiming). */
+  hasQrCode?: boolean;
+  /** Whether the signed-in user has already claimed this coupon. */
+  isClaimedByMe?: boolean;
+};
+
+export type ClaimCouponResult = {
+  couponId: string;
+  code?: string;
+  qrCode?: string;
+  claimedCount: number;
+  totalQuantity: number;
 };
 
 export type CouponFilter = "all" | "ending_soon" | "code" | "qr";

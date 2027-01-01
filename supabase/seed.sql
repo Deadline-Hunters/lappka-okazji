@@ -393,7 +393,9 @@ insert into public.coupons (
   discount_label,
   valid_until,
   code,
-  qr_code
+  qr_code,
+  total_quantity,
+  claimed_count
 ) values
   (
     '30000000-0000-0000-0000-000000000001',
@@ -407,7 +409,9 @@ insert into public.coupons (
     date_trunc('day', now()) + interval '4 days'
       + interval '23 hours 59 minutes 59.999 seconds',
     'LAPPKA-STUDENT24',
-    'LAPPKA-STUDENT24'
+    'LAPPKA-STUDENT24',
+    100,
+    0
   ),
   (
     '30000000-0000-0000-0000-000000000002',
@@ -421,7 +425,9 @@ insert into public.coupons (
     date_trunc('day', now()) + interval '12 days'
       + interval '23 hours 59 minutes 59.999 seconds',
     'PIZZA-STUDENT30',
-    'PIZZA-STUDENT30'
+    'PIZZA-STUDENT30',
+    100,
+    0
   ),
   (
     '30000000-0000-0000-0000-000000000003',
@@ -435,7 +441,9 @@ insert into public.coupons (
     date_trunc('day', now()) + interval '3 days'
       + interval '23 hours 59 minutes 59.999 seconds',
     null,
-    'KFC-STUDENT-BOX'
+    'KFC-STUDENT-BOX',
+    100,
+    0
   ),
   (
     '30000000-0000-0000-0000-000000000004',
@@ -449,7 +457,9 @@ insert into public.coupons (
     date_trunc('day', now()) + interval '9 days'
       + interval '23 hours 59 minutes 59.999 seconds',
     'BUBBLE-2ZA1',
-    'BUBBLE-2ZA1'
+    'BUBBLE-2ZA1',
+    100,
+    0
   ),
   (
     '30000000-0000-0000-0000-000000000005',
@@ -463,7 +473,9 @@ insert into public.coupons (
     date_trunc('day', now()) + interval '30 days'
       + interval '23 hours 59 minutes 59.999 seconds',
     null,
-    null
+    null,
+    100,
+    0
   ),
   (
     '30000000-0000-0000-0000-000000000006',
@@ -477,7 +489,9 @@ insert into public.coupons (
     date_trunc('day', now()) + interval '6 days'
       + interval '23 hours 59 minutes 59.999 seconds',
     'EMPIK-STUDENT20',
-    'EMPIK-STUDENT20'
+    'EMPIK-STUDENT20',
+    100,
+    0
   ),
   (
     '30000000-0000-0000-0000-000000000007',
@@ -491,7 +505,9 @@ insert into public.coupons (
     date_trunc('day', now()) + interval '8 days'
       + interval '23 hours 59 minutes 59.999 seconds',
     'ROSSMANN-STUDENT25',
-    'ROSSMANN-STUDENT25'
+    'ROSSMANN-STUDENT25',
+    100,
+    0
   ),
   (
     '30000000-0000-0000-0000-000000000008',
@@ -505,7 +521,9 @@ insert into public.coupons (
     date_trunc('day', now()) + interval '14 days'
       + interval '23 hours 59 minutes 59.999 seconds',
     'DECATHLON-RUN30',
-    'DECATHLON-RUN30'
+    'DECATHLON-RUN30',
+    100,
+    0
   ),
   (
     '30000000-0000-0000-0000-000000000009',
@@ -519,7 +537,9 @@ insert into public.coupons (
     date_trunc('day', now()) + interval '5 days'
       + interval '23 hours 59 minutes 59.999 seconds',
     'MULTIKINO-15',
-    'MULTIKINO-15'
+    'MULTIKINO-15',
+    100,
+    0
   ),
   (
     '30000000-0000-0000-0000-000000000010',
@@ -533,7 +553,9 @@ insert into public.coupons (
     date_trunc('day', now()) + interval '20 days'
       + interval '23 hours 59 minutes 59.999 seconds',
     'FIT-STUDENT30',
-    'FIT-STUDENT30'
+    'FIT-STUDENT30',
+    10,
+    9
   )
 on conflict (id) do update set
   brand_id = excluded.brand_id,
@@ -545,7 +567,9 @@ on conflict (id) do update set
   discount_label = excluded.discount_label,
   valid_until = excluded.valid_until,
   code = excluded.code,
-  qr_code = excluded.qr_code;
+  qr_code = excluded.qr_code,
+  total_quantity = excluded.total_quantity,
+  claimed_count = excluded.claimed_count;
 
 -- Deals ---------------------------------------------------------------------
 

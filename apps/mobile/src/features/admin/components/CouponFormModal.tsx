@@ -74,6 +74,7 @@ export function CouponFormModal({
   const [discountLabel, setDiscountLabel] = useState("");
   const [code, setCode] = useState("");
   const [qrCode, setQrCode] = useState("");
+  const [totalQuantityText, setTotalQuantityText] = useState("100");
   const [validityMode, setValidityMode] = useState<ValidityMode>("30d");
   const [customDate, setCustomDate] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -91,6 +92,7 @@ export function CouponFormModal({
     setDiscountLabel(coupon?.discountLabel ?? "");
     setCode(coupon?.code ?? "");
     setQrCode(coupon?.qrCode ?? "");
+    setTotalQuantityText(String(coupon?.totalQuantity ?? 100));
 
     if (coupon?.validUntil) {
       setValidityMode("custom");
@@ -136,6 +138,23 @@ export function CouponFormModal({
       return;
     }
 
+    const trimmedQuantity = totalQuantityText.trim();
+    const totalQuantity = /^\d+$/.test(trimmedQuantity)
+      ? Number(trimmedQuantity)
+      : Number.NaN;
+    if (!Number.isInteger(totalQuantity) || totalQuantity < 1) {
+      setError(adminMessages.validation.couponQuantityInvalid);
+      return;
+    }
+    if (coupon && totalQuantity < coupon.claimedCount) {
+      setError(
+        adminMessages.validation.couponQuantityBelowClaimed(
+          coupon.claimedCount,
+        ),
+      );
+      return;
+    }
+
     let validUntil: string | null = null;
     if (validityMode === "7d") {
       validUntil = addDaysIso(7);
@@ -164,6 +183,7 @@ export function CouponFormModal({
         validUntil,
         code: code.trim() || null,
         qrCode: qrCode.trim() || null,
+        totalQuantity,
       });
       onSaved(Boolean(coupon));
     } catch (err) {
@@ -320,6 +340,16 @@ export function CouponFormModal({
                 containerStyle={styles.halfField}
               />
             </View>
+
+            <TextField
+              label="Pula kuponów (szt.)"
+              hint="ostatnie 10% zarezerwowane dla zatwierdzonych"
+              placeholder="100"
+              value={totalQuantityText}
+              onChangeText={setTotalQuantityText}
+              keyboardType="number-pad"
+              maxLength={7}
+            />
 
             <View style={styles.section}>
               <Text style={styles.sectionLabel}>Ważność kuponu</Text>

@@ -95,10 +95,45 @@ export type Database = {
         };
         Relationships: [];
       };
+      coupon_claims: {
+        Row: {
+          claimed_at: string;
+          coupon_id: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          claimed_at?: string;
+          coupon_id: string;
+          user_id: string;
+        };
+        Update: {
+          claimed_at?: string;
+          coupon_id?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "coupon_claims_coupon_id_fkey";
+            columns: ["coupon_id"];
+            isOneToOne: false;
+            referencedRelation: "coupons";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "coupon_claims_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       coupons: {
         Row: {
           brand_id: string;
           category_id: string;
+          claimed_count: number;
           code: string | null;
           created_at: string;
           description: string | null;
@@ -108,6 +143,7 @@ export type Database = {
           price: number | null;
           qr_code: string | null;
           title: string;
+          total_quantity: number;
           updated_at: string;
           valid_until: string | null;
         };
@@ -115,6 +151,7 @@ export type Database = {
         Insert: {
           brand_id: string;
           category_id: string;
+          claimed_count?: number;
           code?: string | null;
           created_at?: string;
           description?: string | null;
@@ -124,12 +161,14 @@ export type Database = {
           price?: number | null;
           qr_code?: string | null;
           title: string;
+          total_quantity?: number;
           updated_at?: string;
           valid_until?: string | null;
         };
         Update: {
           brand_id?: string;
           category_id?: string;
+          claimed_count?: number;
           code?: string | null;
           created_at?: string;
           description?: string | null;
@@ -139,6 +178,7 @@ export type Database = {
           price?: number | null;
           qr_code?: string | null;
           title?: string;
+          total_quantity?: number;
           updated_at?: string;
           valid_until?: string | null;
         };
@@ -594,7 +634,18 @@ export type Database = {
         };
         Returns: string;
       };
+      claim_coupon: {
+        Args: { p_coupon_id: string };
+        Returns: {
+          claimed_count: number;
+          code: string;
+          coupon_id: string;
+          qr_code: string;
+          total_quantity: number;
+        }[];
+      };
       contains_profanity: { Args: { p_text: string }; Returns: boolean };
+      coupon_reserved_quantity: { Args: { p_total: number }; Returns: number };
       deal_product_tokens_match: {
         Args: { p_a: string; p_b: string };
         Returns: boolean;
@@ -705,6 +756,31 @@ export type Database = {
           confirmations_count: number;
           lappsy_balance: number;
           submissions_count: number;
+        }[];
+      };
+      list_available_coupons: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          brand_logo_background: string;
+          brand_logo_url: string;
+          brand_name: string;
+          category_emoji: string;
+          category_label: string;
+          claimed_count: number;
+          code: string;
+          description: string;
+          discount_label: string;
+          has_code: boolean;
+          has_qr_code: boolean;
+          id: string;
+          is_claimed_by_me: boolean;
+          old_price: number;
+          price: number;
+          qr_code: string;
+          reserved_quantity: number;
+          title: string;
+          total_quantity: number;
+          valid_until: string;
         }[];
       };
       locations_near: {

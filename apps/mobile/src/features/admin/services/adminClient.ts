@@ -86,6 +86,8 @@ export type AdminCouponRow = {
   valid_until: string | null;
   code: string | null;
   qr_code: string | null;
+  total_quantity: number;
+  claimed_count: number;
   created_at: string;
   brands: {
     name: string;
@@ -152,6 +154,7 @@ export type AdminClientDeps = {
       valid_until: string | null;
       code: string | null;
       qr_code: string | null;
+      total_quantity: number;
     },
   ) => PromiseLike<DbResult<{ id: string }>>;
   deleteCouponQuery: (couponId: string) => PromiseLike<DbResult<unknown>>;
@@ -435,6 +438,8 @@ export function createAdminClient(deps: AdminClientDeps) {
         validUntil: row.valid_until,
         code: row.code,
         qrCode: row.qr_code,
+        totalQuantity: row.total_quantity,
+        claimedCount: row.claimed_count,
         createdAt: row.created_at,
       }));
     },
@@ -456,6 +461,7 @@ export function createAdminClient(deps: AdminClientDeps) {
             valid_until: input.validUntil ?? null,
             code: input.code?.trim() || null,
             qr_code: input.qrCode?.trim() || null,
+            total_quantity: input.totalQuantity,
           }),
       );
 

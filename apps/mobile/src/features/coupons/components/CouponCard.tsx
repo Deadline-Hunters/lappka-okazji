@@ -9,9 +9,13 @@ import { colors, radius, spacing } from "@/theme";
 
 import { formatValidity } from "../format";
 import type { Coupon } from "../types";
+import { CouponPoolSection } from "./CouponPoolSection";
 
 type Props = {
   coupon: Coupon;
+  isUserVerified?: boolean;
+  isClaiming?: boolean;
+  onClaim?: (coupon: Coupon) => void;
   onCopyCode?: (code: string) => void;
   onShowQr?: (coupon: Coupon) => void;
   onDetailsPress?: (coupon: Coupon) => void;
@@ -44,11 +48,15 @@ function CouponCodeRow({ code, onCopyCode }: CodeRowProps) {
 
 export function CouponCard({
   coupon,
+  isUserVerified = false,
+  isClaiming = false,
+  onClaim,
   onCopyCode,
   onShowQr,
   onDetailsPress,
 }: Props) {
   const validityLabel = formatValidity(coupon.validUntil);
+  const canRevealSecrets = Boolean(coupon.isClaimedByMe);
 
   return (
     <Card>
@@ -96,11 +104,18 @@ export function CouponCard({
         <Text style={styles.description}>{coupon.description}</Text>
       ) : null}
 
-      {coupon.code ? (
+      <CouponPoolSection
+        coupon={coupon}
+        isUserVerified={isUserVerified}
+        isClaiming={isClaiming}
+        onClaim={onClaim}
+      />
+
+      {canRevealSecrets && coupon.code ? (
         <CouponCodeRow code={coupon.code} onCopyCode={onCopyCode} />
       ) : null}
 
-      {coupon.qrCode ? (
+      {canRevealSecrets && coupon.qrCode ? (
         <Button
           label="Pokaż kod QR"
           icon="qr-code-outline"

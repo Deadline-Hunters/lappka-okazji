@@ -52,6 +52,9 @@ export const adminMessages = {
     couponOldPriceInvalid: "Podaj poprawną starą cenę.",
     couponOldPriceTooLow:
       "Stara cena wymaga podania nowej ceny i musi być wyższa.",
+    couponQuantityInvalid: "Podaj poprawną liczbę sztuk (co najmniej 1).",
+    couponQuantityBelowClaimed: (claimed: number) =>
+      `Pula nie może być mniejsza niż liczba już odebranych kuponów (${claimed}).`,
     couponDateInvalid: "Podaj poprawną datę ważności w formacie RRRR-MM-DD.",
   },
   info: {
