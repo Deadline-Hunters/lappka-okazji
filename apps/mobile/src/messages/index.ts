@@ -4,6 +4,7 @@ export { commonMessages } from "./common";
 export { couponsMessages } from "./coupons";
 export { dealsMessages } from "./deals";
 export { mapMessages } from "./map";
+export { notificationsMessages } from "./notifications";
 export { preferencesMessages } from "./preferences";
 export { profileMessages } from "./profile";
 export { sessionMessages } from "./session";

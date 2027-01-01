@@ -7,6 +7,7 @@ import { commonMessages } from "./common.ts";
 import { couponsMessages } from "./coupons.ts";
 import { dealsMessages } from "./deals.ts";
 import { mapMessages } from "./map.ts";
+import { notificationsMessages } from "./notifications.ts";
 import { preferencesMessages } from "./preferences.ts";
 import { profileMessages } from "./profile.ts";
 import { sessionMessages } from "./session.ts";
@@ -18,6 +19,7 @@ const MESSAGE_MODULES = {
   couponsMessages,
   dealsMessages,
   mapMessages,
+  notificationsMessages,
   preferencesMessages,
   profileMessages,
   sessionMessages,
@@ -147,5 +149,10 @@ test("parameterized message formatters produce expected Polish strings", () => {
   assert.equal(
     adminMessages.dialogs.banUserSubtitle("jan"),
     "Konto @jan nie będzie mogło dodawać okazji, głosować ani zgłaszać ofert.",
+  );
+
+  assert.equal(
+    notificationsMessages.info.dealBody("Kawa -50%", "Żabka"),
+    "Kawa -50% • Żabka",
   );
 });
