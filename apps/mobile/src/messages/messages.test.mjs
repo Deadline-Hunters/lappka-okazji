@@ -96,6 +96,14 @@ test("parameterized message formatters produce expected Polish strings", () => {
     profileMessages.info.accountBannedWithReason("spam"),
     "Powód: spam. Możesz przeglądać okazje, ale dodawanie i głosowanie jest wyłączone.",
   );
+  assert.equal(
+    profileMessages.info.verificationProgressCount("+120", 1000),
+    "+120 / +1000 głosów netto",
+  );
+  assert.equal(
+    profileMessages.info.verificationRemaining(880),
+    "Brakuje jeszcze 880 głosów netto na Twoich okazjach.",
+  );
 
   assert.equal(adminMessages.info.userUnbanned("jan"), "Odblokowano @jan");
   assert.equal(adminMessages.info.userBanned("jan"), "Zablokowano @jan");

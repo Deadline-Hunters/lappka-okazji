@@ -20,6 +20,7 @@ export interface AdminUserItem {
   username: string;
   isAdmin: boolean;
   isVerified: boolean;
+  netVotes: number;
   isBanned: boolean;
   banReason: string | null;
   bannedAt: string | null;

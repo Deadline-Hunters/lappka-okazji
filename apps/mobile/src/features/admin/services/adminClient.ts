@@ -57,6 +57,7 @@ export type AdminUserRpcRow = {
   username: string | null;
   is_admin: boolean;
   is_verified: boolean;
+  net_votes: number;
   is_banned: boolean;
   ban_reason: string | null;
   banned_at: string | null;
@@ -311,6 +312,7 @@ export function createAdminClient(deps: AdminClientDeps) {
         username: row.username ?? "bez_nazwy",
         isAdmin: row.is_admin,
         isVerified: row.is_verified,
+        netVotes: row.net_votes ?? 0,
         isBanned: row.is_banned,
         banReason: row.ban_reason ?? null,
         bannedAt: row.banned_at ?? null,

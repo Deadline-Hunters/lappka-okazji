@@ -450,10 +450,12 @@ export type Database = {
           last_name: string | null;
           marketing_email_consent: boolean;
           marketing_email_consent_at: string | null;
+          net_votes: number;
           terms_accepted: boolean;
           terms_accepted_at: string | null;
           updated_at: string;
           username: string | null;
+          verified_override: boolean | null;
         };
         ComputedFields: never;
         Insert: {
@@ -470,10 +472,12 @@ export type Database = {
           last_name?: string | null;
           marketing_email_consent?: boolean;
           marketing_email_consent_at?: string | null;
+          net_votes?: number;
           terms_accepted?: boolean;
           terms_accepted_at?: string | null;
           updated_at?: string;
           username?: string | null;
+          verified_override?: boolean | null;
         };
         Update: {
           age?: number | null;
@@ -489,10 +493,12 @@ export type Database = {
           last_name?: string | null;
           marketing_email_consent?: boolean;
           marketing_email_consent_at?: string | null;
+          net_votes?: number;
           terms_accepted?: boolean;
           terms_accepted_at?: string | null;
           updated_at?: string;
           username?: string | null;
+          verified_override?: boolean | null;
         };
         Relationships: [];
       };
@@ -548,6 +554,7 @@ export type Database = {
           is_banned: boolean;
           is_verified: boolean;
           lappsy_balance: number;
+          net_votes: number;
           username: string;
         }[];
       };
@@ -730,6 +737,10 @@ export type Database = {
           p_valid_until?: string;
         };
         Returns: string;
+      };
+      verification_net_votes_threshold: {
+        Args: Record<PropertyKey, never>;
+        Returns: number;
       };
     };
     Enums: {

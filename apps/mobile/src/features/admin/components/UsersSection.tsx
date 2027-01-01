@@ -189,7 +189,9 @@ export function UsersSection({ currentUserId, onToast }: Props) {
                 </View>
 
                 <Text style={styles.stats}>
-                  Okazje: {user.dealsCount} • Łappsy: {user.lappsyBalance}
+                  Okazje: {user.dealsCount} • Głosy netto:{" "}
+                  {user.netVotes > 0 ? `+${user.netVotes}` : user.netVotes} •
+                  Łappsy: {user.lappsyBalance}
                 </Text>
 
                 {user.isBanned && user.banReason ? (

@@ -33,7 +33,7 @@ type SubmissionRow = Pick<
 // Only non-sensitive columns. First name, last name and email are personal
 // data and are not loaded with the profile.
 const PROFILE_SELECT =
-  "id, username, is_admin, is_verified, is_banned, ban_reason, created_at";
+  "id, username, is_admin, is_verified, net_votes, is_banned, ban_reason, created_at";
 
 const SUBMISSION_SELECT = `
   id,
@@ -113,6 +113,7 @@ async function fetchUser(userId: string): Promise<UserProfileDto> {
     username: data.username ?? "",
     isAdmin: data.is_admin,
     isVerified: data.is_verified,
+    netVotes: data.net_votes ?? 0,
     isBanned: data.is_banned,
     banReason: data.ban_reason,
     createdAt: data.created_at,
