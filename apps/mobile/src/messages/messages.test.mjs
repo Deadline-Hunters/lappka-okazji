@@ -71,6 +71,14 @@ test("parameterized message formatters produce expected Polish strings", () => {
     "Nie znaleziono ofert pasujących do „kawa”. Spróbuj użyć innych słów kluczowych lub zmienić filtry.",
   );
   assert.equal(
+    dealsMessages.info.authorAccessibility("ania_nowak"),
+    "Dodane przez @ania_nowak",
+  );
+  assert.equal(
+    dealsMessages.info.verifiedAuthorAccessibility("Kamil_PK"),
+    "Dodane przez zatwierdzonego użytkownika @Kamil_PK",
+  );
+  assert.equal(
     dealsMessages.errors.duplicateDealWithTitle("Kawa Latte"),
     "Podobna okazja („Kawa Latte”) jest już aktywna w tym miejscu.",
   );

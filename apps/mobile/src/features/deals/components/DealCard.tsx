@@ -11,6 +11,8 @@ import { formatHunters, formatTimeAgo } from "@/lib/format";
 import { distanceInMeters, formatDistance, type LatLng } from "@/lib/geo";
 import { colors, radius, spacing } from "@/theme";
 
+import { DealAuthorBadge } from "./DealAuthorBadge";
+
 type Props = {
   deal: Deal;
   userLocation: LatLng | null;
@@ -83,6 +85,11 @@ export function DealCard({
 
         {/* Tylko tytuł okazji */}
         <Text style={styles.titleText}>{deal.title}</Text>
+
+        <DealAuthorBadge
+          username={deal.authorUsername}
+          isVerified={deal.authorIsVerified}
+        />
 
         {/* Aktualna i przekreślona stara cena */}
         <PriceTag price={deal.price} oldPrice={deal.oldPrice} size="md" />

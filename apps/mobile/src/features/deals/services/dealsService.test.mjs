@@ -131,6 +131,8 @@ function makeDealsNearRow(overrides = {}) {
     category_label: "Kawa",
     emoji: "☕",
     distance_m: 120,
+    author_username: "Kamil_PK",
+    author_is_verified: true,
     ...overrides,
   };
 }
@@ -215,10 +217,19 @@ test("mapDealsNearRow maps price 0 vs null, nullable fields, image URL, and guar
   assert.equal(freeDeal.imageUrl, undefined);
 
   const nullPriceDeal = mapDealsNearRow(
-    makeDealsNearRow({ price: null, image_url: "u1/photo.png" }),
+    makeDealsNearRow({
+      price: null,
+      image_url: "u1/photo.png",
+      author_username: null,
+      author_is_verified: false,
+    }),
   );
   assert.equal(nullPriceDeal.price, undefined);
   assert.equal(nullPriceDeal.imageUrl, "https://cdn.local/u1/photo.png");
+  assert.equal(nullPriceDeal.authorUsername, undefined);
+  assert.equal(nullPriceDeal.authorIsVerified, false);
+  assert.equal(freeDeal.authorUsername, "Kamil_PK");
+  assert.equal(freeDeal.authorIsVerified, true);
 
   for (const weirdCategory of ["unknown", "__proto__", "toString"]) {
     assert.equal(
@@ -347,6 +358,8 @@ test("fetchDealById skips DB for invalid UUIDs and queries & maps valid UUIDs", 
             denials: 0,
             location_id: STORE_LOCATION_ID,
             brand_id: null,
+            author_username: "ania_nowak",
+            author_is_verified: true,
             locations: {
               name: "Sklep Centrum",
               address: null,
@@ -385,6 +398,8 @@ test("fetchDealById skips DB for invalid UUIDs and queries & maps valid UUIDs", 
     createdAt: "2026-12-10T10:00:00.000Z",
     confirmations: 2,
     denials: 0,
+    authorUsername: "ania_nowak",
+    authorIsVerified: true,
   });
 });
 

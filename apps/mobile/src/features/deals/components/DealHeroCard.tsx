@@ -13,6 +13,8 @@ import {
 import { formatTimeAgo } from "@/lib/format";
 import { colors, radius, spacing } from "@/theme";
 
+import { DealAuthorBadge } from "./DealAuthorBadge";
+
 type Props = {
   deal: Deal;
   onCopyCode?: (code: string) => void;
@@ -101,6 +103,11 @@ export function DealHeroCard({ deal, onCopyCode }: Props) {
       />
 
       <Text style={styles.title}>{deal.title}</Text>
+
+      <DealAuthorBadge
+        username={deal.authorUsername}
+        isVerified={deal.authorIsVerified}
+      />
 
       {deal.description ? (
         <Text style={styles.description}>{deal.description}</Text>

@@ -70,6 +70,9 @@ export const dealsMessages = {
     bookmarkRemoved: "Usunięto z zapisanych",
     voteConfirmed: "Dziękujemy za potwierdzenie!",
     voteDenied: "Zgłoszono brak okazji",
+    authorAccessibility: (username: string) => `Dodane przez @${username}`,
+    verifiedAuthorAccessibility: (username: string) =>
+      `Dodane przez zatwierdzonego użytkownika @${username}`,
     gpsDisabledNotice:
       "Dostęp do GPS jest wyłączony. Użyto domyślnego punktu w Krakowie. Możesz przesunąć pinezkę lub wybrać sklep z listy poniżej.",
     shareMessage: (

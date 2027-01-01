@@ -259,8 +259,10 @@ export type Database = {
           title: string;
           updated_at: string;
           valid_until: string | null;
+          author_is_verified: boolean | null;
+          author_username: string | null;
         };
-        ComputedFields: never;
+        ComputedFields: "author_is_verified" | "author_username";
         Insert: {
           brand_id?: string | null;
           category_id: string;
@@ -574,6 +576,24 @@ export type Database = {
         Args: { p_title_a: string; p_title_b: string };
         Returns: boolean;
       };
+      author_is_verified: {
+        Args: {
+          p_deal: Omit<
+            Database["public"]["Tables"]["deals"]["Row"],
+            Database["public"]["Tables"]["deals"]["ComputedFields"]
+          >;
+        };
+        Returns: boolean;
+      };
+      author_username: {
+        Args: {
+          p_deal: Omit<
+            Database["public"]["Tables"]["deals"]["Row"],
+            Database["public"]["Tables"]["deals"]["ComputedFields"]
+          >;
+        };
+        Returns: string;
+      };
       contains_profanity: { Args: { p_text: string }; Returns: boolean };
       deal_product_tokens_match: {
         Args: { p_a: string; p_b: string };
@@ -591,6 +611,8 @@ export type Database = {
         };
         Returns: {
           address: string;
+          author_is_verified: boolean;
+          author_username: string;
           category_id: string;
           category_label: string;
           confirmations: number;
@@ -626,6 +648,8 @@ export type Database = {
         };
         Returns: {
           address: string;
+          author_is_verified: boolean;
+          author_username: string;
           category_id: string;
           category_label: string;
           confirmations: number;
