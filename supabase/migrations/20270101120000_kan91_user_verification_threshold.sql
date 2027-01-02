@@ -105,6 +105,17 @@ begin
     return;
   end if;
 
+  -- Lock the profile before aggregating. Concurrent vote triggers for the same
+  -- author wait here, then compute their SUM against the newly committed state.
+  perform 1
+  from public.profiles p
+  where p.id = p_user_id
+  for update;
+
+  if not found then
+    return;
+  end if;
+
   select least(
     greatest(coalesce(sum((d.confirmations - d.denials)::bigint), 0), -2147483648),
     2147483647

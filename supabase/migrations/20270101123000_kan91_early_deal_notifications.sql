@@ -117,7 +117,6 @@ create or replace function public.upsert_my_preferences(
 declare
   v_user uuid := auth.uid();
   v_categories text[];
-  v_enabled boolean;
 begin
   if v_user is null then
     raise exception 'authentication required' using errcode = '28000';
@@ -146,26 +145,19 @@ begin
     raise exception 'unknown favorite category' using errcode = '23503';
   end if;
 
-  if p_notifications_enabled is not null then
-    v_enabled := p_notifications_enabled;
-  else
-    select up.notifications_enabled
-    into v_enabled
-    from public.user_preferences up
-    where up.user_id = v_user;
-    v_enabled := coalesce(v_enabled, true);
-  end if;
-
   return query
   insert into public.user_preferences as up (
     user_id,
     favorite_categories,
     notifications_enabled
   )
-  values (v_user, v_categories, v_enabled)
+  values (v_user, v_categories, coalesce(p_notifications_enabled, true))
   on conflict (user_id) do update set
     favorite_categories = excluded.favorite_categories,
-    notifications_enabled = excluded.notifications_enabled,
+    notifications_enabled = case
+      when p_notifications_enabled is not null then p_notifications_enabled
+      else up.notifications_enabled
+    end,
     updated_at = now()
   returning
     up.favorite_categories,
@@ -435,8 +427,10 @@ grant execute on function private.fast_forward_notifications_on_verify()
 
 drop trigger if exists profiles_fast_forward_notifications on public.profiles;
 create trigger profiles_fast_forward_notifications
-  after update of is_verified on public.profiles
-  for each row execute function private.fast_forward_notifications_on_verify();
+  after update on public.profiles
+  for each row
+  when (old.is_verified is distinct from new.is_verified)
+  execute function private.fast_forward_notifications_on_verify();
 
 -- 5. Delivery RPCs -----------------------------------------------------------
 

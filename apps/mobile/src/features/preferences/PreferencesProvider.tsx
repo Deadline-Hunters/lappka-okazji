@@ -68,7 +68,13 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
   const latest = useRef<UserPreferencesDto | null>(null);
   // Bumped on every local change; lets stale loads and stale save results be ignored.
   const changeId = useRef(0);
+  // Bumped when the signed-in account changes; excludes queued writes and
+  // in-flight loads from an earlier session, even if the same user signs back in.
+  const userGeneration = useRef(0);
   const isMountedRef = useRef(true);
+  // Tail of remote writes for the current user, so quick changes reach the
+  // server in order and cannot overwrite each other.
+  const remoteWriteQueue = useRef<Promise<void>>(Promise.resolve());
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -77,36 +83,96 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  useEffect(() => {
+    userGeneration.current += 1;
+    changeId.current += 1;
+    remoteWriteQueue.current = Promise.resolve();
+  }, [userId]);
+
+  const enqueueRemoteSave = useCallback(
+    (snapshot: UserPreferencesDto): Promise<void> => {
+      if (!userId) {
+        return Promise.resolve();
+      }
+      const requestUserId = userId;
+      const requestGeneration = userGeneration.current;
+      const run = remoteWriteQueue.current.then(async () => {
+        if (userGeneration.current !== requestGeneration) {
+          return;
+        }
+        await pushPreferencesToRemote({
+          userId: requestUserId,
+          preferences: snapshot,
+          remote: remotePreferencesClient,
+        });
+      });
+      // A failed write must not block newer writes queued behind it.
+      remoteWriteQueue.current = run.catch(() => undefined);
+      return run;
+    },
+    [userId],
+  );
+
   const reload = useCallback(async () => {
     if (isMountedRef.current) {
       setIsLoading(true);
       setLoadError(null);
     }
     const startedAt = changeId.current;
+    const startedGeneration = userGeneration.current;
+    const isCurrentLoad = () =>
+      changeId.current === startedAt &&
+      userGeneration.current === startedGeneration;
     try {
       // Read only after queued writes landed, so the load sees the newest data.
       await preferencesService.waitForPendingWrites();
+      if (!isCurrentLoad()) {
+        return;
+      }
       const local = await preferencesService.getPreferences();
       const synced = await syncPreferencesOnLoad({
         userId,
         local,
         validCategories: VALID_CATEGORY_SET,
-        remote: remotePreferencesClient,
+        remote: {
+          fetch: (targetUserId) => remotePreferencesClient.fetch(targetUserId),
+          upsert: async (categories, notificationsEnabled) => {
+            if (!isCurrentLoad()) {
+              return { error: null };
+            }
+            try {
+              await enqueueRemoteSave({
+                favoriteCategories: categories,
+                notificationsEnabled,
+              });
+              return { error: null };
+            } catch (error) {
+              return {
+                error: {
+                  message:
+                    error instanceof Error
+                      ? error.message
+                      : "Failed to sync preferences",
+                },
+              };
+            }
+          },
+        },
       });
 
       // The user changed something while loading: keep their newer value and do
       // not overwrite AsyncStorage with stale server data.
-      if (changeId.current === startedAt) {
+      if (isCurrentLoad()) {
         if (synced.shouldPersistLocal) {
           await preferencesService.savePreferences(synced.preferences);
         }
-        if (changeId.current === startedAt && isMountedRef.current) {
+        if (isCurrentLoad() && isMountedRef.current) {
           latest.current = synced.preferences;
           setPreferences(synced.preferences);
         }
       }
     } catch (error) {
-      if (isMountedRef.current) {
+      if (isCurrentLoad() && isMountedRef.current) {
         setLoadError(
           error instanceof Error
             ? error
@@ -114,11 +180,11 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
         );
       }
     } finally {
-      if (isMountedRef.current) {
+      if (isCurrentLoad() && isMountedRef.current) {
         setIsLoading(false);
       }
     }
-  }, [userId]);
+  }, [enqueueRemoteSave, userId]);
 
   useEffect(() => {
     void reload();
@@ -133,11 +199,7 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     const saveId = ++changeId.current;
     Promise.all([
       preferencesService.savePreferences(snapshot),
-      pushPreferencesToRemote({
-        userId,
-        preferences: snapshot,
-        remote: remotePreferencesClient,
-      }),
+      enqueueRemoteSave(snapshot),
     ]).catch((error) => {
       console.error("Failed to save preferences", error);
       // Only the newest save decides whether the error banner is shown.
@@ -145,7 +207,7 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
         setSaveFailed(true);
       }
     });
-  }, [userId]);
+  }, [enqueueRemoteSave]);
 
   const update = useCallback(
     (change: (current: UserPreferencesDto) => UserPreferencesDto) => {
