@@ -681,6 +681,30 @@ export type Database = {
         Args: { p_notification_ids: string[] };
         Returns: number;
       };
+      admin_list_coupons: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          brand_id: string;
+          brand_logo_background: string;
+          brand_logo_url: string;
+          brand_name: string;
+          category_emoji: string;
+          category_id: string;
+          category_label: string;
+          claimed_count: number;
+          code: string;
+          created_at: string;
+          description: string;
+          discount_label: string;
+          id: string;
+          old_price: number;
+          price: number;
+          qr_code: string;
+          title: string;
+          total_quantity: number;
+          valid_until: string;
+        }[];
+      };
       admin_list_moderation_deals: {
         Args: { p_filter?: string; p_limit?: number; p_offset?: number };
         Returns: {

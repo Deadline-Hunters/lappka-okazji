@@ -157,6 +157,24 @@ test("first 90% are open to unverified users, last 10% are restricted to verifie
   assert.equal(preRow.has_qr_code, true);
   assert.equal(preRow.reserved_quantity, 1);
 
+  // Direct table reads of secret columns are denied for everyone, even while
+  // the general pool is still open.
+  for (const [label, client] of [
+    ["anon", anon],
+    ["regular", regularUsers[0].client],
+    ["verified", verifiedUser.client],
+  ]) {
+    const directSecrets = await client
+      .from("coupons")
+      .select("id, code, qr_code")
+      .eq("id", couponId);
+    assert.equal(
+      directSecrets.error?.code,
+      "42501",
+      `${label} must not read coupon secrets directly`,
+    );
+  }
+
   // Anon cannot claim.
   const anonClaim = await anon.rpc("claim_coupon", { p_coupon_id: couponId });
   assert.equal(anonClaim.error?.code, "42501");
@@ -179,16 +197,13 @@ test("first 90% are open to unverified users, last 10% are restricted to verifie
   assert.equal(repeat.data.claimed_count, 9);
 
   // Direct read of coupons row is now blocked for anon and unverified non-claimants.
-  const anonLeak = await anon
-    .from("coupons")
-    .select("id, code")
-    .eq("id", couponId);
+  const anonLeak = await anon.from("coupons").select("id").eq("id", couponId);
   assert.ifError(anonLeak.error);
   assert.deepEqual(anonLeak.data, []);
 
   const regularLeak = await regularUsers[9].client
     .from("coupons")
-    .select("id, code")
+    .select("id")
     .eq("id", couponId);
   assert.ifError(regularLeak.error);
   assert.deepEqual(regularLeak.data, []);
@@ -219,18 +234,30 @@ test("first 90% are open to unverified users, last 10% are restricted to verifie
 
   const verifiedNonClaimantRead = await verified2.client
     .from("coupons")
-    .select("id, code")
+    .select("id")
     .eq("id", couponId);
   assert.ifError(verifiedNonClaimantRead.error);
   assert.deepEqual(verifiedNonClaimantRead.data, []);
 
-  const claimantRead = await verifiedUser.client
+  const claimantSecrets = await verifiedUser.client
     .from("coupons")
     .select("id, code")
     .eq("id", couponId);
+  assert.equal(claimantSecrets.error?.code, "42501");
+
+  const claimantRead = await verifiedUser.client
+    .from("coupons")
+    .select("id")
+    .eq("id", couponId);
   assert.ifError(claimantRead.error);
-  assert.equal(claimantRead.data.length, 1);
-  assert.equal(claimantRead.data[0].code, "POOL10-SECRET");
+  assert.deepEqual(claimantRead.data, [{ id: couponId }]);
+
+  const postList = await verifiedUser.client.rpc("list_available_coupons");
+  assert.ifError(postList.error);
+  const postRow = postList.data.find((row) => row.id === couponId);
+  assert.ok(postRow);
+  assert.equal(postRow.code, "POOL10-SECRET");
+  assert.equal(postRow.qr_code, "POOL10-SECRET-QR");
 });
 
 test("concurrent claims at the 90% boundary allow only the remaining general-pool units", async (t) => {

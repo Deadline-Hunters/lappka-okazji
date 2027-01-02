@@ -89,15 +89,11 @@ export type AdminCouponRow = {
   total_quantity: number;
   claimed_count: number;
   created_at: string;
-  brands: {
-    name: string;
-    logo_url: string;
-    logo_background: string | null;
-  };
-  categories: {
-    emoji: string;
-    label: string;
-  };
+  brand_name: string;
+  brand_logo_url: string;
+  brand_logo_background: string | null;
+  category_label: string;
+  category_emoji: string;
 };
 
 export type AdminClientDeps = {
@@ -432,12 +428,12 @@ export function createAdminClient(deps: AdminClientDeps) {
       return (data ?? []).map((row) => ({
         id: row.id,
         brandId: row.brand_id,
-        brandName: row.brands.name,
-        brandLogoUrl: row.brands.logo_url,
-        brandLogoBackground: row.brands.logo_background,
+        brandName: row.brand_name,
+        brandLogoUrl: row.brand_logo_url,
+        brandLogoBackground: row.brand_logo_background,
         categoryId: row.category_id,
-        categoryLabel: row.categories.label,
-        categoryEmoji: row.categories.emoji,
+        categoryLabel: row.category_label,
+        categoryEmoji: row.category_emoji,
         title: row.title,
         description: row.description,
         price: row.price,

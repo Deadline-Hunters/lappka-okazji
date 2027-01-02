@@ -1,6 +1,5 @@
 import { resolveDealImageUrl } from "@/features/deals/services/dealImageService";
 import { clearLiveDealsCache } from "@/features/deals/services/dealsCache";
-import type { Database } from "@/lib/database.types";
 import { supabase } from "@/lib/supabase";
 import { adminMessages } from "@/messages";
 
@@ -10,32 +9,6 @@ import {
   type AdminCouponRow,
   type DbError,
 } from "./adminClient";
-
-type BrandRow = Database["public"]["Tables"]["brands"]["Row"];
-type CategoryRow = Database["public"]["Tables"]["categories"]["Row"];
-type CouponQueryRow = Database["public"]["Tables"]["coupons"]["Row"] & {
-  brands: Pick<BrandRow, "name" | "logo_url" | "logo_background">;
-  categories: Pick<CategoryRow, "emoji" | "label">;
-};
-
-const ADMIN_COUPON_SELECT = `
-  id,
-  brand_id,
-  category_id,
-  title,
-  description,
-  price,
-  old_price,
-  discount_label,
-  valid_until,
-  code,
-  qr_code,
-  total_quantity,
-  claimed_count,
-  created_at,
-  brands!coupons_brand_id_fkey ( name, logo_url, logo_background ),
-  categories!coupons_category_id_fkey ( emoji, label )
-`;
 
 export function mapAdminError(error: DbError, fallback: string): Error {
   return mapAdminClientError(error, fallback, adminMessages.errors);
@@ -69,10 +42,8 @@ const adminClient = createAdminClient({
     supabase.from("brands").delete().eq("id", brandId),
   listCouponsQuery: () =>
     supabase
-      .from("coupons")
-      .select(ADMIN_COUPON_SELECT)
-      .order("created_at", { ascending: false })
-      .overrideTypes<CouponQueryRow[], { merge: false }>() as PromiseLike<{
+      .rpc("admin_list_coupons")
+      .overrideTypes<AdminCouponRow[], { merge: false }>() as PromiseLike<{
       data: AdminCouponRow[] | null;
       error: DbError | null;
     }>,

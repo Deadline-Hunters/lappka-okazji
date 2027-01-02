@@ -335,3 +335,92 @@ comment on function public.claim_coupon(uuid) is
 revoke all on function public.claim_coupon(uuid) from public, anon;
 grant execute on function public.claim_coupon(uuid)
   to authenticated, postgres, service_role;
+
+-- 6. Secret column grants and admin listing ---------------------------------
+
+-- PostgreSQL table-level SELECT grants cover every column, so revoke it and
+-- re-grant only non-secret columns. Clients reveal secrets exclusively through
+-- `list_available_coupons()` (after claiming) and `claim_coupon()`, while the
+-- admin coupon list goes through `admin_list_coupons()`.
+
+revoke select on table public.coupons from anon, authenticated;
+
+grant select (
+  id,
+  brand_id,
+  category_id,
+  title,
+  description,
+  price,
+  old_price,
+  discount_label,
+  valid_until,
+  created_at,
+  updated_at,
+  total_quantity,
+  claimed_count
+) on table public.coupons to anon, authenticated;
+
+create or replace function public.admin_list_coupons()
+  returns table (
+    id                    uuid,
+    brand_id              uuid,
+    category_id           text,
+    title                 text,
+    description           text,
+    price                 numeric,
+    old_price             numeric,
+    discount_label        text,
+    valid_until           timestamp with time zone,
+    code                  text,
+    qr_code               text,
+    total_quantity        integer,
+    claimed_count         integer,
+    created_at            timestamp with time zone,
+    brand_name            text,
+    brand_logo_url        text,
+    brand_logo_background text,
+    category_label        text,
+    category_emoji        text
+  )
+  language plpgsql
+  stable
+  security definer
+  set search_path to 'public', 'private'
+  as $function$
+begin
+  if not private.is_admin() then
+    raise exception 'admin role required' using errcode = '42501';
+  end if;
+
+  return query
+  select
+    c.id,
+    c.brand_id,
+    c.category_id,
+    c.title,
+    c.description,
+    c.price,
+    c.old_price,
+    c.discount_label,
+    c.valid_until,
+    c.code,
+    c.qr_code,
+    c.total_quantity,
+    c.claimed_count,
+    c.created_at,
+    b.name as brand_name,
+    b.logo_url as brand_logo_url,
+    b.logo_background as brand_logo_background,
+    cat.label as category_label,
+    cat.emoji as category_emoji
+  from public.coupons c
+  join public.brands b on b.id = c.brand_id
+  join public.categories cat on cat.id = c.category_id
+  order by c.created_at desc;
+end;
+$function$;
+
+revoke all on function public.admin_list_coupons() from public, anon;
+grant execute on function public.admin_list_coupons()
+  to authenticated, postgres, service_role;
