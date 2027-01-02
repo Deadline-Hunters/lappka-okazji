@@ -28,7 +28,9 @@
         {
           "locationWhenInUsePermission": "Łappka Okazji używa Twojej lokalizacji, żeby pokazać okazje w pobliżu."
         }
-      ]
+      ],
+      "expo-secure-store",
+      "expo-status-bar"
     ],
     "scheme": "lappkaokazji",
     "experiments": {
