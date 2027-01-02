@@ -14,6 +14,7 @@ import { LogoutButton } from "./components/LogoutButton";
 import { MySubmissionsList } from "./components/MySubmissionsList";
 import { PersonalDataCard } from "./components/PersonalDataCard";
 import { UserProfileCard } from "./components/UserProfileCard";
+import { VerificationProgressCard } from "./components/VerificationProgressCard";
 import { useProfile } from "./hooks/useProfile";
 
 function UserProfile() {
@@ -77,6 +78,8 @@ function UserProfile() {
     >
       {/* User profile card with details and statistics */}
       <UserProfileCard user={profile.user} stats={profile.stats} />
+
+      <VerificationProgressCard user={profile.user} />
 
       {profile.user.isBanned ? (
         <EmptyState

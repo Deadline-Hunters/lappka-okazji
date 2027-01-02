@@ -108,6 +108,9 @@ test("regular users cannot elevate privileges, call admin RPCs, or write brands/
   const { error: usersError } = await client.rpc("admin_list_users", {});
   assert.equal(usersError?.code, "42501");
 
+  const { error: couponsError } = await client.rpc("admin_list_coupons");
+  assert.equal(couponsError?.code, "42501");
+
   const { error: brandError } = await client
     .from("brands")
     .insert({ name: "Unauthorized Brand", logo_url: "" });
@@ -182,7 +185,7 @@ test("admin can review reported deals and restore or reject them", async (t) => 
   assert.equal(rejectedStatus, "rejected");
 });
 
-test("admin can manage brands and coupons via RLS and coupons are publicly readable", async (t) => {
+test("admin can manage brands and coupons while coupon secrets stay behind RPCs", async (t) => {
   const admin = await createSignedInUser(t, true);
   const reader = anonClient();
 
@@ -222,12 +225,25 @@ test("admin can manage brands and coupons via RLS and coupons are publicly reada
 
   const { data: publicCoupon, error: readErr } = await reader
     .from("coupons")
-    .select("id, title, code")
+    .select("id, title")
     .eq("id", coupon.id)
     .single();
   assert.ifError(readErr);
   assert.equal(publicCoupon.title, couponTitle);
-  assert.equal(publicCoupon.code, "TEST50");
+
+  const { error: secretReadErr } = await reader
+    .from("coupons")
+    .select("id, code")
+    .eq("id", coupon.id);
+  assert.equal(secretReadErr?.code, "42501");
+
+  const { data: adminCoupons, error: adminListErr } =
+    await admin.client.rpc("admin_list_coupons");
+  assert.ifError(adminListErr);
+  const adminCoupon = adminCoupons.find((row) => row.id === coupon.id);
+  assert.ok(adminCoupon);
+  assert.equal(adminCoupon.code, "TEST50");
+  assert.equal(adminCoupon.title, couponTitle);
 
   const { error: deleteCouponErr } = await admin.client
     .from("coupons")

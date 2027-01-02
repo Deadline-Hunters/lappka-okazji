@@ -57,6 +57,7 @@ export type AdminUserRpcRow = {
   username: string | null;
   is_admin: boolean;
   is_verified: boolean;
+  net_votes: number;
   is_banned: boolean;
   ban_reason: string | null;
   banned_at: string | null;
@@ -85,16 +86,14 @@ export type AdminCouponRow = {
   valid_until: string | null;
   code: string | null;
   qr_code: string | null;
+  total_quantity: number;
+  claimed_count: number;
   created_at: string;
-  brands: {
-    name: string;
-    logo_url: string;
-    logo_background: string | null;
-  };
-  categories: {
-    emoji: string;
-    label: string;
-  };
+  brand_name: string;
+  brand_logo_url: string;
+  brand_logo_background: string | null;
+  category_label: string;
+  category_emoji: string;
 };
 
 export type AdminClientDeps = {
@@ -151,6 +150,7 @@ export type AdminClientDeps = {
       valid_until: string | null;
       code: string | null;
       qr_code: string | null;
+      total_quantity: number;
     },
   ) => PromiseLike<DbResult<{ id: string }>>;
   deleteCouponQuery: (couponId: string) => PromiseLike<DbResult<unknown>>;
@@ -180,6 +180,13 @@ export function mapAdminError(
       return new Error(errors.brandHasCoupons);
     }
     return new Error(errors.foreignKeyViolation);
+  }
+  if (
+    error.code === "23514" &&
+    (msg.includes("coupons_claimed_count_check") ||
+      msg.includes("coupons_total_quantity_check"))
+  ) {
+    return new Error(errors.invalidCouponQuantity);
   }
   if (error.code === "23514" && msg.includes("coupons_check")) {
     return new Error(errors.invalidOldPrice);
@@ -311,6 +318,7 @@ export function createAdminClient(deps: AdminClientDeps) {
         username: row.username ?? "bez_nazwy",
         isAdmin: row.is_admin,
         isVerified: row.is_verified,
+        netVotes: row.net_votes ?? 0,
         isBanned: row.is_banned,
         banReason: row.ban_reason ?? null,
         bannedAt: row.banned_at ?? null,
@@ -349,6 +357,7 @@ export function createAdminClient(deps: AdminClientDeps) {
             p_is_verified: isVerified,
           }),
       );
+      deps.onDealModerated();
     },
 
     async listCategories(): Promise<AdminCategoryOption[]> {
@@ -419,12 +428,12 @@ export function createAdminClient(deps: AdminClientDeps) {
       return (data ?? []).map((row) => ({
         id: row.id,
         brandId: row.brand_id,
-        brandName: row.brands.name,
-        brandLogoUrl: row.brands.logo_url,
-        brandLogoBackground: row.brands.logo_background,
+        brandName: row.brand_name,
+        brandLogoUrl: row.brand_logo_url,
+        brandLogoBackground: row.brand_logo_background,
         categoryId: row.category_id,
-        categoryLabel: row.categories.label,
-        categoryEmoji: row.categories.emoji,
+        categoryLabel: row.category_label,
+        categoryEmoji: row.category_emoji,
         title: row.title,
         description: row.description,
         price: row.price,
@@ -433,6 +442,8 @@ export function createAdminClient(deps: AdminClientDeps) {
         validUntil: row.valid_until,
         code: row.code,
         qrCode: row.qr_code,
+        totalQuantity: row.total_quantity,
+        claimedCount: row.claimed_count,
         createdAt: row.created_at,
       }));
     },
@@ -454,6 +465,7 @@ export function createAdminClient(deps: AdminClientDeps) {
             valid_until: input.validUntil ?? null,
             code: input.code?.trim() || null,
             qr_code: input.qrCode?.trim() || null,
+            total_quantity: input.totalQuantity,
           }),
       );
 

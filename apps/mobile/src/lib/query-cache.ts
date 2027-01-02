@@ -5,6 +5,8 @@ export const queryKeys = {
   submissions: (userId: string | undefined) => ["submissions", userId] as const,
   coupons: {
     all: ["coupons"] as const,
+    list: (userId: string | undefined) =>
+      ["coupons", userId ?? "guest"] as const,
   },
   admin: {
     all: ["admin"] as const,

@@ -33,6 +33,8 @@ export type Deal = {
   createdAt: string;
   confirmations: number;
   denials: number;
+  authorUsername?: string;
+  authorIsVerified?: boolean;
 
   // Additional fields for rich presentation (from Figma KAN-12)
   badgeText?: string;

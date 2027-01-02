@@ -7,6 +7,7 @@ import { LoadingState } from "@/components/LoadingState";
 import { commonMessages, preferencesMessages } from "@/messages";
 import { colors, spacing } from "@/theme";
 
+import { DealNotificationsCard } from "./components/DealNotificationsCard";
 import { FavoriteCategoriesCard } from "./components/FavoriteCategoriesCard";
 import { usePreferences } from "./PreferencesProvider";
 
@@ -44,12 +45,20 @@ export function PreferencesScreen() {
       ) : null}
 
       {preferences ? (
-        <FavoriteCategoriesCard
-          selected={preferences.favoriteCategories}
-          onChange={(favoriteCategories) =>
-            update((current) => ({ ...current, favoriteCategories }))
-          }
-        />
+        <>
+          <FavoriteCategoriesCard
+            selected={preferences.favoriteCategories}
+            onChange={(favoriteCategories) =>
+              update((current) => ({ ...current, favoriteCategories }))
+            }
+          />
+          <DealNotificationsCard
+            enabled={preferences.notificationsEnabled}
+            onChange={(notificationsEnabled) =>
+              update((current) => ({ ...current, notificationsEnabled }))
+            }
+          />
+        </>
       ) : null}
 
       {saveFailed ? (

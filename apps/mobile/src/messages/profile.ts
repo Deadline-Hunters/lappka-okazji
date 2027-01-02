@@ -22,6 +22,18 @@ export const profileMessages = {
       `Powód: ${reason}. Możesz przeglądać okazje, ale dodawanie i głosowanie jest wyłączone.`,
     accountBannedDefault:
       "Twoje konto zostało zablokowane. Możesz przeglądać okazje, ale dodawanie i głosowanie jest wyłączone.",
+    verificationTitleVerified: "Zatwierdzony użytkownik",
+    verificationTitleProgress: "Status zatwierdzonego użytkownika",
+    verificationProgressCount: (formattedNetVotes: string, threshold: number) =>
+      `${formattedNetVotes} / +${threshold} głosów netto`,
+    verificationRemaining: (remaining: number) =>
+      `Brakuje jeszcze ${remaining} głosów netto na Twoich okazjach.`,
+    verificationBenefits:
+      "Masz dostęp do 10% zarezerwowanej puli kuponów oraz powiadomień o okazjach z ulubionych kategorii o 20 min wcześniej.",
+    verificationBenefitsLocked:
+      "Po zdobyciu +1000 głosów netto otrzymasz checkmark, dostęp do 10% zarezerwowanej puli kuponów i powiadomienia 20 min wcześniej.",
+    verificationManualNote:
+      "Status został ustawiony ręcznie przez administratora.",
   },
   dialogs: {
     logoutTitle: "Wylogowanie",

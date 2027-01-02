@@ -2,56 +2,23 @@ import type { Database } from "@/lib/database.types";
 import { supabase } from "@/lib/supabase";
 import { couponsMessages } from "@/messages";
 
-import type { Coupon } from "../types";
+import type { ClaimCouponResult, Coupon } from "../types";
 
-type Brand = Database["public"]["Tables"]["brands"]["Row"];
-type Category = Database["public"]["Tables"]["categories"]["Row"];
+type AvailableCouponRow =
+  Database["public"]["Functions"]["list_available_coupons"]["Returns"][number];
 
-type CouponRow = Database["public"]["Tables"]["coupons"]["Row"] & {
-  brands: Pick<Brand, "name" | "logo_url" | "logo_background">;
-  categories: Pick<Category, "emoji" | "label">;
+type RpcError = {
+  code?: string;
+  message?: string;
 };
 
-const COUPON_SELECT = `
-  id,
-  title,
-  description,
-  price,
-  old_price,
-  discount_label,
-  valid_until,
-  code,
-  qr_code,
-  brands!coupons_brand_id_fkey ( name, logo_url, logo_background ),
-  categories!coupons_category_id_fkey ( emoji, label )
-`;
-
-/**
- * Fetches affiliate coupons from Supabase.
- *
- * Expired coupons are skipped, and the offer ending soonest is listed first.
- */
-export async function fetchCoupons(): Promise<Coupon[]> {
-  const { data, error } = await supabase
-    .from("coupons")
-    .select(COUPON_SELECT)
-    .or(`valid_until.is.null,valid_until.gt.${new Date().toISOString()}`)
-    .order("valid_until", { ascending: true, nullsFirst: false })
-    // Both embeds are many-to-one foreign keys, so PostgREST returns a single
-    // object per coupon. The generated types cannot infer that shape.
-    .overrideTypes<CouponRow[], { merge: false }>();
-
-  if (error) {
-    console.error("[couponService] Failed to fetch coupons:", error.message);
-    throw new Error(couponsMessages.errors.loadFailed);
-  }
-
-  return (data ?? []).map((row): Coupon => ({
+export function mapAvailableCouponRow(row: AvailableCouponRow): Coupon {
+  return {
     id: row.id,
-    brandName: row.brands.name,
-    brandLogoUrl: row.brands.logo_url || undefined,
-    brandLogoBackground: row.brands.logo_background ?? undefined,
-    categoryLabel: `${row.categories.emoji} ${row.categories.label}`,
+    brandName: row.brand_name,
+    brandLogoUrl: row.brand_logo_url || undefined,
+    brandLogoBackground: row.brand_logo_background ?? undefined,
+    categoryLabel: `${row.category_emoji} ${row.category_label}`,
     title: row.title,
     description: row.description ?? undefined,
     price: row.price ?? undefined,
@@ -60,5 +27,79 @@ export async function fetchCoupons(): Promise<Coupon[]> {
     validUntil: row.valid_until ?? undefined,
     code: row.code ?? undefined,
     qrCode: row.qr_code ?? undefined,
-  }));
+    totalQuantity: row.total_quantity,
+    claimedCount: row.claimed_count,
+    reservedQuantity: row.reserved_quantity,
+    hasCode: row.has_code,
+    hasQrCode: row.has_qr_code,
+    isClaimedByMe: row.is_claimed_by_me,
+  };
+}
+
+export function mapClaimCouponError(error: RpcError): Error {
+  const msg = (error.message ?? "").toLowerCase();
+
+  if (error.code === "28000" || msg.includes("authentication required")) {
+    return new Error(couponsMessages.errors.claimAuthRequired);
+  }
+  if (msg.includes("account is banned")) {
+    return new Error(couponsMessages.errors.claimAccountBanned);
+  }
+  if (msg.includes("reserved for verified")) {
+    return new Error(couponsMessages.errors.claimReservedForVerified);
+  }
+  if (msg.includes("sold out")) {
+    return new Error(couponsMessages.errors.claimSoldOut);
+  }
+  if (msg.includes("expired")) {
+    return new Error(couponsMessages.errors.claimExpired);
+  }
+  if (error.code === "23503" || msg.includes("unknown coupon")) {
+    return new Error(couponsMessages.errors.claimNotFound);
+  }
+
+  return new Error(couponsMessages.errors.claimFailed);
+}
+
+/**
+ * Fetches active coupons with pool availability from Supabase.
+ * Codes and QR payloads stay masked until claimed by the signed-in user.
+ */
+export async function fetchCoupons(): Promise<Coupon[]> {
+  const { data, error } = await supabase.rpc("list_available_coupons");
+
+  if (error) {
+    console.error("[couponService] Failed to fetch coupons:", error.message);
+    throw new Error(couponsMessages.errors.loadFailed);
+  }
+
+  return (data ?? []).map(mapAvailableCouponRow);
+}
+
+/**
+ * Atomically claims one unit of a coupon for the signed-in user.
+ */
+export async function claimCoupon(
+  couponId: string,
+): Promise<ClaimCouponResult> {
+  const { data, error } = await supabase
+    .rpc("claim_coupon", { p_coupon_id: couponId })
+    .maybeSingle();
+
+  if (error) {
+    console.error("[couponService] Failed to claim coupon:", error.message);
+    throw mapClaimCouponError(error);
+  }
+
+  if (!data) {
+    throw new Error(couponsMessages.errors.claimFailed);
+  }
+
+  return {
+    couponId: data.coupon_id,
+    code: data.code ?? undefined,
+    qrCode: data.qr_code ?? undefined,
+    claimedCount: data.claimed_count,
+    totalQuantity: data.total_quantity,
+  };
 }

@@ -23,6 +23,7 @@ export interface UserProfileDto {
   username: string;
   isAdmin: boolean;
   isVerified: boolean;
+  netVotes: number;
   isBanned: boolean;
   banReason?: string | null;
   createdAt?: string;

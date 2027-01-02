@@ -49,6 +49,8 @@ type DealByIdRow = Pick<
   | "location_id"
   | "brand_id"
 > & {
+  author_username: string | null;
+  author_is_verified: boolean | null;
   locations: Pick<LocationRow, "name" | "address" | "location"> | null;
   brands: Pick<BrandRow, "name"> | null;
 };
@@ -69,6 +71,8 @@ const DEAL_BY_ID_SELECT = `
   denials,
   location_id,
   brand_id,
+  author_username,
+  author_is_verified,
   locations!deals_location_id_fkey ( name, address, location ),
   brands!deals_brand_id_fkey ( name )
 `;
@@ -96,6 +100,8 @@ type DealFieldsRow = {
   // Always set: a chain-wide deal is stored once at its reporting store.
   location_id: string;
   brand_id: string | null;
+  author_username: string | null;
+  author_is_verified: boolean | null;
 };
 
 type DealScope = {
@@ -129,6 +135,8 @@ function mapDealRow(
     createdAt: row.created_at,
     confirmations: row.confirmations,
     denials: row.denials,
+    authorUsername: row.author_username ?? undefined,
+    authorIsVerified: row.author_is_verified ?? undefined,
   };
 }
 

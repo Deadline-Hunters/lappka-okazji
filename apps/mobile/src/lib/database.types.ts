@@ -95,10 +95,45 @@ export type Database = {
         };
         Relationships: [];
       };
+      coupon_claims: {
+        Row: {
+          claimed_at: string;
+          coupon_id: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          claimed_at?: string;
+          coupon_id: string;
+          user_id: string;
+        };
+        Update: {
+          claimed_at?: string;
+          coupon_id?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "coupon_claims_coupon_id_fkey";
+            columns: ["coupon_id"];
+            isOneToOne: false;
+            referencedRelation: "coupons";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "coupon_claims_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       coupons: {
         Row: {
           brand_id: string;
           category_id: string;
+          claimed_count: number;
           code: string | null;
           created_at: string;
           description: string | null;
@@ -108,6 +143,7 @@ export type Database = {
           price: number | null;
           qr_code: string | null;
           title: string;
+          total_quantity: number;
           updated_at: string;
           valid_until: string | null;
         };
@@ -115,6 +151,7 @@ export type Database = {
         Insert: {
           brand_id: string;
           category_id: string;
+          claimed_count?: number;
           code?: string | null;
           created_at?: string;
           description?: string | null;
@@ -124,12 +161,14 @@ export type Database = {
           price?: number | null;
           qr_code?: string | null;
           title: string;
+          total_quantity?: number;
           updated_at?: string;
           valid_until?: string | null;
         };
         Update: {
           brand_id?: string;
           category_id?: string;
+          claimed_count?: number;
           code?: string | null;
           created_at?: string;
           description?: string | null;
@@ -139,6 +178,7 @@ export type Database = {
           price?: number | null;
           qr_code?: string | null;
           title?: string;
+          total_quantity?: number;
           updated_at?: string;
           valid_until?: string | null;
         };
@@ -155,6 +195,68 @@ export type Database = {
             columns: ["category_id"];
             isOneToOne: false;
             referencedRelation: "categories";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      deal_notifications: {
+        Row: {
+          category_id: string;
+          created_at: string;
+          deal_id: string;
+          deal_title: string;
+          deliver_at: string;
+          delivered_at: string | null;
+          id: string;
+          is_early_access: boolean;
+          location_name: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          category_id: string;
+          created_at?: string;
+          deal_id: string;
+          deal_title: string;
+          deliver_at: string;
+          delivered_at?: string | null;
+          id?: string;
+          is_early_access?: boolean;
+          location_name: string;
+          user_id: string;
+        };
+        Update: {
+          category_id?: string;
+          created_at?: string;
+          deal_id?: string;
+          deal_title?: string;
+          deliver_at?: string;
+          delivered_at?: string | null;
+          id?: string;
+          is_early_access?: boolean;
+          location_name?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "deal_notifications_category_id_fkey";
+            columns: ["category_id"];
+            isOneToOne: false;
+            referencedRelation: "categories";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "deal_notifications_deal_id_fkey";
+            columns: ["deal_id"];
+            isOneToOne: false;
+            referencedRelation: "deals";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "deal_notifications_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
             referencedColumns: ["id"];
           },
         ];
@@ -259,8 +361,10 @@ export type Database = {
           title: string;
           updated_at: string;
           valid_until: string | null;
+          author_is_verified: boolean | null;
+          author_username: string | null;
         };
-        ComputedFields: never;
+        ComputedFields: "author_is_verified" | "author_username";
         Insert: {
           brand_id?: string | null;
           category_id: string;
@@ -450,10 +554,12 @@ export type Database = {
           last_name: string | null;
           marketing_email_consent: boolean;
           marketing_email_consent_at: string | null;
+          net_votes: number;
           terms_accepted: boolean;
           terms_accepted_at: string | null;
           updated_at: string;
           username: string | null;
+          verified_override: boolean | null;
         };
         ComputedFields: never;
         Insert: {
@@ -470,10 +576,12 @@ export type Database = {
           last_name?: string | null;
           marketing_email_consent?: boolean;
           marketing_email_consent_at?: string | null;
+          net_votes?: number;
           terms_accepted?: boolean;
           terms_accepted_at?: string | null;
           updated_at?: string;
           username?: string | null;
+          verified_override?: boolean | null;
         };
         Update: {
           age?: number | null;
@@ -489,18 +597,114 @@ export type Database = {
           last_name?: string | null;
           marketing_email_consent?: boolean;
           marketing_email_consent_at?: string | null;
+          net_votes?: number;
           terms_accepted?: boolean;
           terms_accepted_at?: string | null;
           updated_at?: string;
           username?: string | null;
+          verified_override?: boolean | null;
         };
         Relationships: [];
+      };
+      user_preferences: {
+        Row: {
+          favorite_categories: string[];
+          notifications_enabled: boolean;
+          updated_at: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          favorite_categories?: string[];
+          notifications_enabled?: boolean;
+          updated_at?: string;
+          user_id: string;
+        };
+        Update: {
+          favorite_categories?: string[];
+          notifications_enabled?: boolean;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "user_preferences_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: true;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      user_push_tokens: {
+        Row: {
+          created_at: string;
+          id: string;
+          platform: string;
+          token: string;
+          updated_at: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          id?: string;
+          platform: string;
+          token: string;
+          updated_at?: string;
+          user_id: string;
+        };
+        Update: {
+          created_at?: string;
+          id?: string;
+          platform?: string;
+          token?: string;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "user_push_tokens_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
       };
     };
     Views: {
       [_ in never]: never;
     };
     Functions: {
+      acknowledge_deal_notifications: {
+        Args: { p_notification_ids: string[] };
+        Returns: number;
+      };
+      admin_list_coupons: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          brand_id: string;
+          brand_logo_background: string;
+          brand_logo_url: string;
+          brand_name: string;
+          category_emoji: string;
+          category_id: string;
+          category_label: string;
+          claimed_count: number;
+          code: string;
+          created_at: string;
+          description: string;
+          discount_label: string;
+          id: string;
+          old_price: number;
+          price: number;
+          qr_code: string;
+          title: string;
+          total_quantity: number;
+          valid_until: string;
+        }[];
+      };
       admin_list_moderation_deals: {
         Args: { p_filter?: string; p_limit?: number; p_offset?: number };
         Returns: {
@@ -548,6 +752,7 @@ export type Database = {
           is_banned: boolean;
           is_verified: boolean;
           lappsy_balance: number;
+          net_votes: number;
           username: string;
         }[];
       };
@@ -567,7 +772,50 @@ export type Database = {
         Args: { p_title_a: string; p_title_b: string };
         Returns: boolean;
       };
+      author_is_verified: {
+        Args: {
+          p_deal: Omit<
+            Database["public"]["Tables"]["deals"]["Row"],
+            Database["public"]["Tables"]["deals"]["ComputedFields"]
+          >;
+        };
+        Returns: boolean;
+      };
+      author_username: {
+        Args: {
+          p_deal: Omit<
+            Database["public"]["Tables"]["deals"]["Row"],
+            Database["public"]["Tables"]["deals"]["ComputedFields"]
+          >;
+        };
+        Returns: string;
+      };
+      claim_coupon: {
+        Args: { p_coupon_id: string };
+        Returns: {
+          claimed_count: number;
+          code: string;
+          coupon_id: string;
+          qr_code: string;
+          total_quantity: number;
+        }[];
+      };
+      claim_due_push_notifications: {
+        Args: { p_limit?: number };
+        Returns: {
+          category_id: string;
+          deal_id: string;
+          deal_title: string;
+          is_early_access: boolean;
+          location_name: string;
+          notification_id: string;
+          platform: string;
+          push_token: string;
+          user_id: string;
+        }[];
+      };
       contains_profanity: { Args: { p_text: string }; Returns: boolean };
+      coupon_reserved_quantity: { Args: { p_total: number }; Returns: number };
       deal_product_tokens_match: {
         Args: { p_a: string; p_b: string };
         Returns: boolean;
@@ -584,6 +832,8 @@ export type Database = {
         };
         Returns: {
           address: string;
+          author_is_verified: boolean;
+          author_username: string;
           category_id: string;
           category_label: string;
           confirmations: number;
@@ -619,6 +869,8 @@ export type Database = {
         };
         Returns: {
           address: string;
+          author_is_verified: boolean;
+          author_username: string;
           category_id: string;
           category_label: string;
           confirmations: number;
@@ -676,6 +928,43 @@ export type Database = {
           submissions_count: number;
         }[];
       };
+      list_available_coupons: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          brand_logo_background: string;
+          brand_logo_url: string;
+          brand_name: string;
+          category_emoji: string;
+          category_label: string;
+          claimed_count: number;
+          code: string;
+          description: string;
+          discount_label: string;
+          has_code: boolean;
+          has_qr_code: boolean;
+          id: string;
+          is_claimed_by_me: boolean;
+          old_price: number;
+          price: number;
+          qr_code: string;
+          reserved_quantity: number;
+          title: string;
+          total_quantity: number;
+          valid_until: string;
+        }[];
+      };
+      list_due_deal_notifications: {
+        Args: { p_limit?: number };
+        Returns: {
+          category_id: string;
+          deal_id: string;
+          deal_title: string;
+          deliver_at: string;
+          id: string;
+          is_early_access: boolean;
+          location_name: string;
+        }[];
+      };
       locations_near: {
         Args: {
           p_latitude: number;
@@ -697,6 +986,10 @@ export type Database = {
       normalize_deal_product_tokens: {
         Args: { p_title: string };
         Returns: string[];
+      };
+      register_push_token: {
+        Args: { p_platform: string; p_token: string };
+        Returns: undefined;
       };
       report_deal: {
         Args: { p_deal_id: string; p_reason?: string };
@@ -730,6 +1023,22 @@ export type Database = {
           p_valid_until?: string;
         };
         Returns: string;
+      };
+      unregister_push_token: { Args: { p_token: string }; Returns: undefined };
+      upsert_my_preferences: {
+        Args: {
+          p_favorite_categories: string[];
+          p_notifications_enabled?: boolean;
+        };
+        Returns: {
+          favorite_categories: string[];
+          notifications_enabled: boolean;
+          updated_at: string;
+        }[];
+      };
+      verification_net_votes_threshold: {
+        Args: Record<PropertyKey, never>;
+        Returns: number;
       };
     };
     Enums: {

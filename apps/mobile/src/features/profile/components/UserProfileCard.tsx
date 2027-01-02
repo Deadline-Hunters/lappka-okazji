@@ -35,7 +35,11 @@ export function UserProfileCard({ user, stats }: Props) {
                 style={styles.verifiedBadge}
                 accessibilityLabel="Użytkownik zweryfikowany"
               >
-                <Ionicons name="checkmark" size={12} color="#FFFFFF" />
+                <Ionicons
+                  name="checkmark"
+                  size={12}
+                  color={colors.textInverse}
+                />
               </View>
             )}
           </View>
@@ -95,7 +99,7 @@ const styles = StyleSheet.create({
     width: 18,
     height: 18,
     borderRadius: radius.pill,
-    backgroundColor: "#D2733A",
+    backgroundColor: colors.primary,
     alignItems: "center",
     justifyContent: "center",
   },

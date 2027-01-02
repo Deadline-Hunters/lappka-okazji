@@ -37,9 +37,9 @@ export function matchesCouponFilter(
     case "ending_soon":
       return isEndingSoon(coupon, now);
     case "code":
-      return Boolean(coupon.code);
+      return Boolean(coupon.hasCode ?? coupon.code);
     case "qr":
-      return Boolean(coupon.qrCode);
+      return Boolean(coupon.hasQrCode ?? coupon.qrCode);
     default:
       return true;
   }

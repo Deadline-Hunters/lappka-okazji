@@ -134,13 +134,40 @@ test("loads moderation deals, moderates a deal, and invalidates admin & coupon c
     brandId: "brand-1",
     categoryId: "kawa",
     title: "Kawa 2 za 1",
+    totalQuantity: 100,
   });
   assert.equal(couponId, "coupon-1");
 
   await queryInvalidations.couponChanged(qc);
   assert.equal(qc.getQueryState(queryKeys.coupons.all)?.isInvalidated, true);
 
+  await client.setUserVerified("user-2", true);
+  assert.equal(getLiveCacheClears(), 2);
+
   qc.clear();
+});
+
+test("maps coupon pool check constraint error (23514) to Polish message", async () => {
+  const { client } = makeHarness({
+    upsertCouponQuery: async () => ({
+      data: null,
+      error: {
+        code: "23514",
+        message:
+          'new row for relation "coupons" violates check constraint "coupons_claimed_count_check"',
+      },
+    }),
+  });
+
+  await assert.rejects(
+    client.upsertCoupon({
+      brandId: "brand-1",
+      categoryId: "kawa",
+      title: "Kawa",
+      totalQuantity: 2,
+    }),
+    (err) => err.message === adminMessages.errors.invalidCouponQuantity,
+  );
 });
 
 test("handles lost DB connection gracefully on initial load, refresh, and mutations", async () => {

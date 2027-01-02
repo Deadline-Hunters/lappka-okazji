@@ -186,6 +186,7 @@ test("getProfile selects only non-sensitive columns (never first_name, last_name
             username: "janek",
             is_admin: false,
             is_verified: true,
+            net_votes: 1005,
             is_banned: false,
             ban_reason: null,
             created_at: "2026-12-01T12:00:00.000Z",
@@ -214,6 +215,7 @@ test("getProfile selects only non-sensitive columns (never first_name, last_name
   assert.equal(recorded.select.includes("last_name"), false);
   assert.deepEqual(recorded.eq, [["id", "user-1"]]);
   assert.equal(profile.stats.lappsyBalance, 0);
+  assert.equal(profile.user.netVotes, 1005);
 });
 
 test("getProfile normalizes null username to empty string and null stats row to zeroes", async () => {

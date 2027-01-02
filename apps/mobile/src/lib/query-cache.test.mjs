@@ -26,6 +26,11 @@ test("private query keys are scoped to the signed-in user", () => {
     queryKeys.admin.users.list("user-b", "ola", "all"),
   );
   assert.deepEqual(queryKeys.coupons.all, ["coupons"]);
+  assert.notDeepEqual(
+    queryKeys.coupons.list("user-a"),
+    queryKeys.coupons.list("user-b"),
+  );
+  assert.deepEqual(queryKeys.coupons.list(undefined), ["coupons", "guest"]);
 });
 
 test("brand changes invalidate admin brands, admin coupons and public coupons", async () => {

@@ -8,6 +8,7 @@ import { Card } from "@/components/Card";
 import { EmptyState } from "@/components/EmptyState";
 import { LoadingState } from "@/components/LoadingState";
 import { PriceTag } from "@/components/PriceTag";
+import { getReservedQuantity } from "@/features/coupons/couponPool";
 import { Alert } from "@/lib/alert";
 import { queryInvalidations, queryKeys } from "@/lib/query-cache";
 import { adminMessages, commonMessages } from "@/messages";
@@ -168,6 +169,10 @@ export function CouponsSection({ currentUserId, onToast }: Props) {
                       : "Bez terminu"}
                   </Text>
                 </View>
+
+                <Text style={styles.metaText}>
+                  {`Pula: ${coupon.claimedCount} / ${coupon.totalQuantity} (rezerwacja 10%: ${getReservedQuantity(coupon.totalQuantity)})`}
+                </Text>
 
                 <View style={styles.actions}>
                   <Button

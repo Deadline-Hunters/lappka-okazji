@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Card } from "@/components/Card";
 import { IconButton } from "@/components/IconButton";
 import { PriceTag } from "@/components/PriceTag";
+import { DealAuthorBadge } from "@/features/deals/components/DealAuthorBadge";
 import { DealVoteButtons } from "@/features/deals/components/DealVoteButtons";
 import { CATEGORIES, discountPercent, type Deal } from "@/features/deals/types";
 import { formatHunters, formatTimeAgo } from "@/lib/format";
@@ -164,6 +165,10 @@ export function DealPreviewCard({
           </Text>
           <Text style={styles.muted}>{formatTimeAgo(deal.createdAt)}</Text>
         </View>
+        <DealAuthorBadge
+          username={deal.authorUsername}
+          isVerified={deal.authorIsVerified}
+        />
       </Pressable>
 
       <DealVoteButtons
