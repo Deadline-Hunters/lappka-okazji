@@ -9,10 +9,17 @@ import { createClient } from "@supabase/supabase-js";
 const cli = fileURLToPath(
   new URL("../../node_modules/.bin/supabase", import.meta.url),
 );
-const status = execFileSync(cli, ["status", "--output", "env"], {
-  encoding: "utf8",
-  stdio: ["ignore", "pipe", "ignore"],
-});
+// On Windows the npm shim is `supabase.cmd`, which needs a shell.
+const isWindows = process.platform === "win32";
+const status = execFileSync(
+  isWindows ? `${cli}.cmd` : cli,
+  ["status", "--output", "env"],
+  {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "ignore"],
+    shell: isWindows,
+  },
+);
 const config = Object.fromEntries(
   status
     .split("\n")
