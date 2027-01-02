@@ -2,15 +2,21 @@ import Constants, { ExecutionEnvironment } from "expo-constants";
 import {
   addNotificationResponseReceivedListener,
   AndroidImportance,
+  clearLastNotificationResponse,
+  DEFAULT_ACTION_IDENTIFIER,
   getExpoPushTokenAsync,
+  getLastNotificationResponse,
   getPermissionsAsync,
+  IosAuthorizationStatus,
   requestPermissionsAsync,
   scheduleNotificationAsync,
   setNotificationChannelAsync,
   setNotificationHandler,
+  type NotificationPermissionsStatus,
+  type NotificationResponse,
   type PermissionStatus,
 } from "expo-notifications";
-import { Platform } from "react-native";
+import { Linking, Platform } from "react-native";
 
 import { buildDealNotificationContent } from "../notificationDedupe";
 import type { DueDealNotification } from "../types";
@@ -18,6 +24,24 @@ import type { DueDealNotification } from "../types";
 export const FAVORITE_DEALS_CHANNEL_ID = "favorite-deals";
 
 let handlerConfigured = false;
+let cachedRemotePushToken: string | null = null;
+
+function isPermissionGranted(
+  permissions: NotificationPermissionsStatus,
+): boolean {
+  return (
+    permissions.granted ||
+    permissions.ios?.status === IosAuthorizationStatus.PROVISIONAL
+  );
+}
+
+export function getCachedRemotePushToken(): string | null {
+  return cachedRemotePushToken;
+}
+
+export function clearCachedRemotePushToken(): void {
+  cachedRemotePushToken = null;
+}
 
 export function isExpoGoRuntime(): boolean {
   return Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
@@ -62,19 +86,53 @@ export async function getNotificationPermissionStatus(): Promise<
   return permissions.status;
 }
 
-export async function requestNotificationPermission(): Promise<boolean> {
+export async function hasNotificationPermission(): Promise<boolean> {
+  if (Platform.OS === "web") {
+    return false;
+  }
+
+  const permissions = await getPermissionsAsync();
+  return isPermissionGranted(permissions);
+}
+
+export async function requestNotificationPermission(options?: {
+  openSettingsIfLocked?: boolean;
+}): Promise<boolean> {
   if (Platform.OS === "web") {
     return false;
   }
 
   await ensureAndroidNotificationChannel();
   const current = await getPermissionsAsync();
-  if (current.status === "granted") {
+  if (isPermissionGranted(current)) {
     return true;
   }
 
+  if (!current.canAskAgain) {
+    if (options?.openSettingsIfLocked) {
+      await Linking.openSettings();
+      const updated = await getPermissionsAsync();
+      return isPermissionGranted(updated);
+    }
+    return false;
+  }
+
   const requested = await requestPermissionsAsync();
-  return requested.status === "granted";
+  if (isPermissionGranted(requested)) {
+    return true;
+  }
+
+  if (
+    !requested.canAskAgain &&
+    options?.openSettingsIfLocked &&
+    current.status === "denied"
+  ) {
+    await Linking.openSettings();
+    const updated = await getPermissionsAsync();
+    return isPermissionGranted(updated);
+  }
+
+  return false;
 }
 
 export async function presentLocalDealNotification(
@@ -85,7 +143,7 @@ export async function presentLocalDealNotification(
   }
 
   const permissions = await getPermissionsAsync();
-  if (permissions.status !== "granted") {
+  if (!isPermissionGranted(permissions)) {
     return false;
   }
 
@@ -124,11 +182,12 @@ export async function getRemotePushTokenIfSupported(): Promise<string | null> {
   }
 
   const permissions = await getPermissionsAsync();
-  if (permissions.status !== "granted") {
+  if (!isPermissionGranted(permissions)) {
     return null;
   }
 
   const token = await getExpoPushTokenAsync({ projectId });
+  cachedRemotePushToken = token.data;
   return token.data;
 }
 
@@ -139,14 +198,37 @@ export function subscribeToNotificationTaps(
     return () => {};
   }
 
-  const subscription = addNotificationResponseReceivedListener((response) => {
+  let lastHandledIdentifier: string | null = null;
+
+  const handleResponse = (response: NotificationResponse | null) => {
+    if (!response || response.actionIdentifier !== DEFAULT_ACTION_IDENTIFIER) {
+      return;
+    }
+    const identifier = response.notification.request.identifier;
+    if (identifier && lastHandledIdentifier === identifier) {
+      return;
+    }
     const data = response.notification.request.content.data;
     const dealId =
       data && typeof data === "object" && "dealId" in data ? data.dealId : null;
     if (typeof dealId === "string" && dealId.length > 0) {
+      lastHandledIdentifier = identifier || null;
+      try {
+        clearLastNotificationResponse();
+      } catch {
+        // Ignore when unavailable on the current runtime.
+      }
       onDealTap(dealId);
     }
-  });
+  };
+
+  try {
+    handleResponse(getLastNotificationResponse());
+  } catch {
+    // Ignore when unavailable on the current runtime.
+  }
+
+  const subscription = addNotificationResponseReceivedListener(handleResponse);
 
   return () => {
     subscription.remove();

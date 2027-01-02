@@ -47,7 +47,7 @@ create or replace function private.sync_profile_verification_state()
   set search_path to ''
   as $function$
 declare
-  v_threshold constant integer := 1000;
+  v_threshold constant integer := public.verification_net_votes_threshold();
 begin
   if tg_op = 'INSERT' then
     if new.is_verified
@@ -98,30 +98,38 @@ create or replace function private.recalculate_user_net_votes(p_user_id uuid)
   set search_path to ''
   as $function$
 declare
-  v_threshold constant integer := 1000;
+  v_threshold constant integer := public.verification_net_votes_threshold();
   v_net integer;
 begin
   if p_user_id is null then
     return;
   end if;
 
-  select coalesce(sum(d.confirmations - d.denials), 0)::integer
+  select least(
+    greatest(coalesce(sum((d.confirmations - d.denials)::bigint), 0), -2147483648),
+    2147483647
+  )::integer
   into v_net
   from public.deals d
   where d.created_by = p_user_id
     and d.moderation_status::text in ('approved', 'in_moderation');
 
   perform set_config('lappka.syncing_verification', 'true', true);
-
-  update public.profiles p
-  set
-    net_votes = v_net,
-    is_verified = coalesce(p.verified_override, v_net >= v_threshold)
-  where p.id = p_user_id
-    and (
-      p.net_votes is distinct from v_net
-      or p.is_verified is distinct from coalesce(p.verified_override, v_net >= v_threshold)
-    );
+  begin
+    update public.profiles p
+    set
+      net_votes = v_net,
+      is_verified = coalesce(p.verified_override, v_net >= v_threshold)
+    where p.id = p_user_id
+      and (
+        p.net_votes is distinct from v_net
+        or p.is_verified is distinct from coalesce(p.verified_override, v_net >= v_threshold)
+      );
+  exception when others then
+    perform set_config('lappka.syncing_verification', '', true);
+    raise;
+  end;
+  perform set_config('lappka.syncing_verification', '', true);
 end;
 $function$;
 
@@ -174,7 +182,8 @@ create or replace function public.admin_set_user_verified(
   set search_path to 'public', 'private'
   as $function$
 declare
-  v_threshold constant integer := 1000;
+  v_threshold constant integer := public.verification_net_votes_threshold();
+  v_found boolean := false;
 begin
   if not private.is_admin() then
     raise exception 'admin role required' using errcode = '42501';
@@ -185,17 +194,24 @@ begin
   end if;
 
   perform set_config('lappka.syncing_verification', 'true', true);
+  begin
+    update public.profiles
+    set
+      verified_override = case
+        when p_is_verified then true
+        when net_votes >= v_threshold then false
+        else null
+      end
+    where id = p_user_id;
 
-  update public.profiles
-  set
-    verified_override = case
-      when p_is_verified then true
-      when net_votes >= v_threshold then false
-      else null
-    end
-  where id = p_user_id;
+    v_found := found;
+  exception when others then
+    perform set_config('lappka.syncing_verification', '', true);
+    raise;
+  end;
+  perform set_config('lappka.syncing_verification', '', true);
 
-  if not found then
+  if not v_found then
     raise exception 'unknown user' using errcode = '23503';
   end if;
 end;
@@ -285,35 +301,43 @@ grant execute on function public.admin_list_users(text, text, integer, integer)
 
 do $backfill$
 declare
-  v_threshold constant integer := 1000;
+  v_threshold constant integer := public.verification_net_votes_threshold();
 begin
   perform set_config('lappka.syncing_verification', 'true', true);
-
-  with scores as (
-    select
-      p.id,
-      coalesce(sum(d.confirmations - d.denials), 0)::integer as net_votes
-    from public.profiles p
-    left join public.deals d
-      on d.created_by = p.id
-     and d.moderation_status::text in ('approved', 'in_moderation')
-    group by p.id
-  )
-  update public.profiles p
-  set
-    net_votes = s.net_votes,
-    verified_override = case
-      when p.is_verified and s.net_votes < v_threshold then true
-      else p.verified_override
-    end,
-    is_verified = coalesce(
-      case
+  begin
+    with scores as (
+      select
+        p.id,
+        least(
+          greatest(coalesce(sum((d.confirmations - d.denials)::bigint), 0), -2147483648),
+          2147483647
+        )::integer as net_votes
+      from public.profiles p
+      left join public.deals d
+        on d.created_by = p.id
+       and d.moderation_status::text in ('approved', 'in_moderation')
+      group by p.id
+    )
+    update public.profiles p
+    set
+      net_votes = s.net_votes,
+      verified_override = case
         when p.is_verified and s.net_votes < v_threshold then true
         else p.verified_override
       end,
-      s.net_votes >= v_threshold
-    )
-  from scores s
-  where p.id = s.id;
+      is_verified = coalesce(
+        case
+          when p.is_verified and s.net_votes < v_threshold then true
+          else p.verified_override
+        end,
+        s.net_votes >= v_threshold
+      )
+    from scores s
+    where p.id = s.id;
+  exception when others then
+    perform set_config('lappka.syncing_verification', '', true);
+    raise;
+  end;
+  perform set_config('lappka.syncing_verification', '', true);
 end;
 $backfill$;

@@ -208,13 +208,29 @@ test("first 90% are open to unverified users, last 10% are restricted to verifie
   assert.equal(verifiedClaim.data.code, "POOL10-SECRET");
   assert.equal(verifiedClaim.data.claimed_count, 10);
 
-  // After pool is sold out, another verified user receives sold out error.
+  // After pool is sold out, another verified user receives sold out error
+  // and cannot read the coupon code directly, while the claimant still can.
   const verified2 = await createUser(t, { isVerified: true });
   const soldOut = await verified2.client.rpc("claim_coupon", {
     p_coupon_id: couponId,
   });
   assert.equal(soldOut.error?.code, "22023");
   assert.match(soldOut.error.message, /sold out/i);
+
+  const verifiedNonClaimantRead = await verified2.client
+    .from("coupons")
+    .select("id, code")
+    .eq("id", couponId);
+  assert.ifError(verifiedNonClaimantRead.error);
+  assert.deepEqual(verifiedNonClaimantRead.data, []);
+
+  const claimantRead = await verifiedUser.client
+    .from("coupons")
+    .select("id, code")
+    .eq("id", couponId);
+  assert.ifError(claimantRead.error);
+  assert.equal(claimantRead.data.length, 1);
+  assert.equal(claimantRead.data[0].code, "POOL10-SECRET");
 });
 
 test("concurrent claims at the 90% boundary allow only the remaining general-pool units", async (t) => {

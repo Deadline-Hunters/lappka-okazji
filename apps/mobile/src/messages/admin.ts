@@ -10,6 +10,8 @@ export const adminMessages = {
       "Wybrany rekord nie istnieje lub jest powiązany z innymi danymi.",
     invalidOldPrice:
       "Stara cena wymaga podania aktualnej ceny i musi być od niej wyższa.",
+    invalidCouponQuantity:
+      "Pula kuponów musi wynosić co najmniej 1 i nie może być mniejsza niż liczba już odebranych sztuk.",
     rejectReasonRequired: "Podaj powód odrzucenia okazji.",
     invalidOperationData: "Nieprawidłowe dane operacji.",
     loadModerationFailed: "Nie udało się pobrać kolejki zgłoszeń.",

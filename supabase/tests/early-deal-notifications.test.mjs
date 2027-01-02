@@ -337,3 +337,125 @@ test("upgrading a user to verified fast-forwards pending notifications and push 
   const forbidden = await userA.client.rpc("claim_due_push_notifications", {});
   assert.equal(forbidden.error?.code, "42501");
 });
+
+test("claim_due_push_notifications preserves rows for tokenless users and re-checks preferences and bans", async (t) => {
+  const author = await createUser(t);
+  const pushUser = await createUser(t, { isVerified: true });
+  const expoGoUser = await createUser(t, { isVerified: true });
+  const mutedLaterUser = await createUser(t, { isVerified: true });
+  const bannedLaterUser = await createUser(t, { isVerified: true });
+  const locationId = await createIsolatedLocation(t, -65.0, -45.0);
+
+  for (const user of [pushUser, expoGoUser, mutedLaterUser, bannedLaterUser]) {
+    assert.ifError(
+      (
+        await user.client.rpc("upsert_my_preferences", {
+          p_favorite_categories: ["kawa"],
+          p_notifications_enabled: true,
+        })
+      ).error,
+    );
+  }
+
+  const pushToken = `ExponentPushToken[${randomUUID()}]`;
+  for (const user of [pushUser, mutedLaterUser, bannedLaterUser]) {
+    assert.ifError(
+      (
+        await user.client.rpc("register_push_token", {
+          p_token:
+            user === pushUser
+              ? pushToken
+              : `ExponentPushToken[${randomUUID()}]`,
+          p_platform: "android",
+        })
+      ).error,
+    );
+  }
+
+  const { data: deal, error: dealErr } = await service
+    .from("deals")
+    .insert({
+      created_by: author.userId,
+      location_id: locationId,
+      category_id: "kawa",
+      title: "Flat White -40%",
+      moderation_status: "approved",
+    })
+    .select("id")
+    .single();
+  assert.ifError(dealErr);
+
+  // Mute and ban two users before dispatch.
+  assert.ifError(
+    (
+      await mutedLaterUser.client.rpc("upsert_my_preferences", {
+        p_favorite_categories: ["kawa"],
+        p_notifications_enabled: false,
+      })
+    ).error,
+  );
+  assert.ifError(
+    (
+      await service
+        .from("profiles")
+        .update({
+          is_banned: true,
+          ban_reason: "Late ban",
+          banned_at: new Date().toISOString(),
+        })
+        .eq("id", bannedLaterUser.userId)
+    ).error,
+  );
+
+  // mutedLaterUser and bannedLaterUser must not see the notification via list_due_deal_notifications.
+  assert.deepEqual(
+    (await mutedLaterUser.client.rpc("list_due_deal_notifications")).data,
+    [],
+  );
+  assert.deepEqual(
+    (await bannedLaterUser.client.rpc("list_due_deal_notifications")).data,
+    [],
+  );
+
+  // Worker claim dispatches only to pushUser; expoGoUser stays undelivered.
+  const { data: claimed, error: claimErr } = await service.rpc(
+    "claim_due_push_notifications",
+    { p_limit: 100 },
+  );
+  assert.ifError(claimErr);
+  const dealClaimed = claimed.filter((row) => row.deal_id === deal.id);
+  assert.deepEqual(
+    dealClaimed.map((row) => row.user_id),
+    [pushUser.userId],
+  );
+  assert.equal(dealClaimed[0].push_token, pushToken);
+
+  const { data: rawRows, error: rawErr } = await service
+    .from("deal_notifications")
+    .select("user_id, delivered_at")
+    .eq("deal_id", deal.id);
+  assert.ifError(rawErr);
+  assert.ok(
+    rawRows.find((r) => r.user_id === pushUser.userId)?.delivered_at != null,
+  );
+  assert.equal(
+    rawRows.find((r) => r.user_id === expoGoUser.userId)?.delivered_at,
+    null,
+  );
+  assert.equal(
+    rawRows.find((r) => r.user_id === mutedLaterUser.userId)?.delivered_at,
+    null,
+  );
+  assert.equal(
+    rawRows.find((r) => r.user_id === bannedLaterUser.userId)?.delivered_at,
+    null,
+  );
+
+  // expoGoUser still receives their notification via list_due_deal_notifications().
+  const expoGoDue = await expoGoUser.client.rpc("list_due_deal_notifications");
+  assert.ifError(expoGoDue.error);
+  assert.deepEqual(
+    expoGoDue.data.map((row) => row.deal_id),
+    [deal.id],
+  );
+});

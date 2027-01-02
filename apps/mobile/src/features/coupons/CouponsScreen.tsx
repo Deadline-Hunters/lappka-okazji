@@ -70,7 +70,23 @@ export function CouponsScreen() {
 
   const claimMutation = useMutation({
     mutationFn: (couponId: string) => claimCoupon(couponId),
-    onSuccess: async () => {
+    onSuccess: async (result) => {
+      queryClient.setQueryData<Coupon[]>(
+        queryKeys.coupons.list(userId),
+        (current) =>
+          current?.map((item) =>
+            item.id === result.couponId
+              ? {
+                  ...item,
+                  isClaimedByMe: true,
+                  code: result.code,
+                  qrCode: result.qrCode,
+                  claimedCount: result.claimedCount,
+                  totalQuantity: result.totalQuantity,
+                }
+              : item,
+          ),
+      );
       showToast(couponsMessages.info.claimed);
       await queryInvalidations.couponChanged(queryClient);
     },
@@ -84,6 +100,9 @@ export function CouponsScreen() {
 
   const handleClaim = useCallback(
     (coupon: Coupon) => {
+      if (claimMutation.isPending) {
+        return;
+      }
       if (!requireAccount()) {
         return;
       }

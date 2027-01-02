@@ -68,10 +68,20 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
   const latest = useRef<UserPreferencesDto | null>(null);
   // Bumped on every local change; lets stale loads and stale save results be ignored.
   const changeId = useRef(0);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   const reload = useCallback(async () => {
-    setIsLoading(true);
-    setLoadError(null);
+    if (isMountedRef.current) {
+      setIsLoading(true);
+      setLoadError(null);
+    }
     const startedAt = changeId.current;
     try {
       // Read only after queued writes landed, so the load sees the newest data.
@@ -84,23 +94,29 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
         remote: remotePreferencesClient,
       });
 
-      if (synced.shouldPersistLocal) {
-        await preferencesService.savePreferences(synced.preferences);
-      }
-
-      // The user changed something while loading: keep their newer value.
+      // The user changed something while loading: keep their newer value and do
+      // not overwrite AsyncStorage with stale server data.
       if (changeId.current === startedAt) {
-        latest.current = synced.preferences;
-        setPreferences(synced.preferences);
+        if (synced.shouldPersistLocal) {
+          await preferencesService.savePreferences(synced.preferences);
+        }
+        if (changeId.current === startedAt && isMountedRef.current) {
+          latest.current = synced.preferences;
+          setPreferences(synced.preferences);
+        }
       }
     } catch (error) {
-      setLoadError(
-        error instanceof Error
-          ? error
-          : new Error(preferencesMessages.errors.loadFailed),
-      );
+      if (isMountedRef.current) {
+        setLoadError(
+          error instanceof Error
+            ? error
+            : new Error(preferencesMessages.errors.loadFailed),
+        );
+      }
     } finally {
-      setIsLoading(false);
+      if (isMountedRef.current) {
+        setIsLoading(false);
+      }
     }
   }, [userId]);
 

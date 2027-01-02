@@ -14,6 +14,11 @@ import type { Session } from "@supabase/supabase-js";
 
 import { DealsInteractionProvider } from "@/features/deals/deals-interaction";
 import { DealNotificationsRuntime } from "@/features/notifications/DealNotificationsRuntime";
+import { unregisterDevicePushToken } from "@/features/notifications/services/dealNotificationsService";
+import {
+  clearCachedRemotePushToken,
+  getCachedRemotePushToken,
+} from "@/features/notifications/services/localNotificationAdapter";
 import { clearLiveDealsCache } from "@/features/deals/services/dealsCache";
 import { EmptyState } from "@/components/EmptyState";
 import { LoadingState } from "@/components/LoadingState";
@@ -145,6 +150,16 @@ function RootNavigator() {
                 markPending: () =>
                   AsyncStorage.setItem(LOGOUT_PENDING_KEY, "1"),
                 signOut: async () => {
+                  const pushToken = getCachedRemotePushToken();
+                  if (pushToken) {
+                    clearCachedRemotePushToken();
+                    await Promise.race([
+                      unregisterDevicePushToken(pushToken).catch(
+                        () => undefined,
+                      ),
+                      new Promise<void>((resolve) => setTimeout(resolve, 1500)),
+                    ]);
+                  }
                   const result = await supabase.auth.signOut();
                   serverSignOutFailed.current ||= Boolean(result.error);
                   return result;

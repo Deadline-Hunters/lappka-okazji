@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
-import { Platform, StyleSheet, Text, View } from "react-native";
+import { AppState, Platform, StyleSheet, Text, View } from "react-native";
 
 import { Button } from "@/components/Button";
 import { Card } from "@/components/Card";
 import { Checkbox } from "@/components/Checkbox";
 import {
-  getNotificationPermissionStatus,
+  hasNotificationPermission,
   isExpoGoRuntime,
   requestNotificationPermission,
 } from "@/features/notifications/services/localNotificationAdapter";
@@ -34,13 +34,24 @@ export function DealNotificationsCard({ enabled, onChange }: Props) {
       return;
     }
     let mounted = true;
-    void getNotificationPermissionStatus().then((status) => {
-      if (mounted) {
-        setPermissionDenied(status !== "granted");
+    const refreshPermission = () => {
+      void hasNotificationPermission().then((granted) => {
+        if (mounted) {
+          setPermissionDenied(!granted);
+        }
+      });
+    };
+
+    refreshPermission();
+    const subscription = AppState.addEventListener("change", (nextState) => {
+      if (nextState === "active") {
+        refreshPermission();
       }
     });
+
     return () => {
       mounted = false;
+      subscription.remove();
     };
   }, [isNative, isSignedIn]);
 
@@ -60,7 +71,9 @@ export function DealNotificationsCard({ enabled, onChange }: Props) {
   const handleRequestPermission = async () => {
     setCheckingPermission(true);
     try {
-      const granted = await requestNotificationPermission();
+      const granted = await requestNotificationPermission({
+        openSettingsIfLocked: true,
+      });
       setPermissionDenied(!granted);
     } finally {
       setCheckingPermission(false);
@@ -81,6 +94,7 @@ export function DealNotificationsCard({ enabled, onChange }: Props) {
             checked={enabled}
             label={notificationsMessages.info.toggleLabel}
             onChange={(next) => void handleToggle(next)}
+            style={styles.checkbox}
           />
 
           <Text style={styles.description}>
@@ -90,13 +104,18 @@ export function DealNotificationsCard({ enabled, onChange }: Props) {
           </Text>
 
           {isNative && enabled && permissionDenied ? (
-            <Button
-              label={notificationsMessages.info.enablePermissionButton}
-              variant="secondary"
-              size="sm"
-              loading={checkingPermission}
-              onPress={() => void handleRequestPermission()}
-            />
+            <>
+              <Text style={styles.permissionWarning} accessibilityRole="alert">
+                {notificationsMessages.errors.permissionDenied}
+              </Text>
+              <Button
+                label={notificationsMessages.info.enablePermissionButton}
+                variant="secondary"
+                size="sm"
+                loading={checkingPermission}
+                onPress={() => void handleRequestPermission()}
+              />
+            </>
           ) : null}
 
           {isNative && isExpoGoRuntime() ? (
@@ -123,10 +142,19 @@ const styles = StyleSheet.create({
   body: {
     gap: spacing.sm,
   },
+  checkbox: {
+    minHeight: 44,
+  },
   description: {
     fontSize: 13,
     lineHeight: 19,
     color: colors.textMuted,
+  },
+  permissionWarning: {
+    fontSize: 12,
+    lineHeight: 17,
+    fontWeight: "600",
+    color: colors.danger,
   },
   note: {
     fontSize: 12,

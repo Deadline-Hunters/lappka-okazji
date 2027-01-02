@@ -320,6 +320,15 @@ create policy "deal_notifications_select_due_own" on public.deal_notifications
   using (
     user_id = (select auth.uid())
     and deliver_at <= now()
+    and exists (
+      select 1
+      from public.profiles p
+      join public.user_preferences up on up.user_id = p.id
+      where p.id = deal_notifications.user_id
+        and not p.is_banned
+        and up.notifications_enabled
+        and deal_notifications.category_id = any(up.favorite_categories)
+    )
   );
 
 -- 4. Enqueue trigger on deals + fast-forward trigger on verification ---------
@@ -458,9 +467,14 @@ create or replace function public.list_due_deal_notifications(
     dn.deliver_at
   from public.deal_notifications dn
   join public.deals d on d.id = dn.deal_id
+  join public.profiles p on p.id = dn.user_id
+  join public.user_preferences up on up.user_id = dn.user_id
   where dn.user_id = (select auth.uid())
     and dn.delivered_at is null
     and dn.deliver_at <= now()
+    and not p.is_banned
+    and up.notifications_enabled
+    and dn.category_id = any(up.favorite_categories)
     and d.moderation_status::text in ('approved', 'in_moderation')
     and (d.valid_until is null or d.valid_until > now())
   order by dn.deliver_at asc, dn.created_at asc
@@ -533,10 +547,20 @@ begin
     select dn.id
     from public.deal_notifications dn
     join public.deals d on d.id = dn.deal_id
+    join public.profiles p on p.id = dn.user_id
+    join public.user_preferences up on up.user_id = dn.user_id
     where dn.delivered_at is null
       and dn.deliver_at <= now()
+      and not p.is_banned
+      and up.notifications_enabled
+      and dn.category_id = any(up.favorite_categories)
       and d.moderation_status::text in ('approved', 'in_moderation')
       and (d.valid_until is null or d.valid_until > now())
+      and exists (
+        select 1
+        from public.user_push_tokens upt
+        where upt.user_id = dn.user_id
+      )
     order by dn.deliver_at asc
     limit least(greatest(coalesce(p_limit, 100), 1), 500)
     for update of dn skip locked

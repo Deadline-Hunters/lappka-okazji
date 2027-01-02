@@ -125,26 +125,42 @@ create policy "coupons_read_anon" on public.coupons
   for select
   to anon
   using (
-    claimed_count < (total_quantity - public.coupon_reserved_quantity(total_quantity))
+    (valid_until is null or valid_until > now())
+    and claimed_count < (total_quantity - public.coupon_reserved_quantity(total_quantity))
   );
 
 create policy "coupons_read_authenticated" on public.coupons
   for select
   to authenticated
   using (
-    claimed_count < (total_quantity - public.coupon_reserved_quantity(total_quantity))
-    or exists (
+    exists (
       select 1
       from public.profiles p
       where p.id = (select auth.uid())
+        and p.is_admin
         and not p.is_banned
-        and (p.is_admin or p.is_verified)
     )
     or exists (
       select 1
       from public.coupon_claims cc
       where cc.coupon_id = coupons.id
         and cc.user_id = (select auth.uid())
+    )
+    or (
+      (valid_until is null or valid_until > now())
+      and (
+        claimed_count < (total_quantity - public.coupon_reserved_quantity(total_quantity))
+        or (
+          claimed_count < total_quantity
+          and exists (
+            select 1
+            from public.profiles p
+            where p.id = (select auth.uid())
+              and p.is_verified
+              and not p.is_banned
+          )
+        )
+      )
     )
   );
 

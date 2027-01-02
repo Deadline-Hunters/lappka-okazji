@@ -66,6 +66,19 @@ test("seed creates and restores profiles, links deal images, and can be run repe
         RAISE EXCEPTION '% seeded deal image(s) are missing in storage.objects deal-images bucket',
           missing_objects;
       END IF;
+
+      IF (SELECT count(*) FROM public.profiles
+          WHERE id IN (
+            '11111111-1111-1111-1111-111111111111',
+            '11111111-1111-1111-1111-111111111112',
+            '11111111-1111-1111-1111-111111111114'
+          )
+          AND is_verified = true) <> 3
+        OR (SELECT is_verified FROM public.profiles
+            WHERE id = '11111111-1111-1111-1111-111111111113') <> false
+      THEN
+        RAISE EXCEPTION 'Seeded profiles lost expected is_verified flags after repeated seed run in one transaction';
+      END IF;
     END;
     $test$;
     ROLLBACK;

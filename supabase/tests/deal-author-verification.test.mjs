@@ -196,3 +196,69 @@ test("deals_near, deals_in_bounds and direct deals select expose author_username
   const profileLeak = await anon.from("profiles").select("username");
   assert.equal(profileLeak.error?.code, "42501");
 });
+
+test("author_username and author_is_verified ignore forged deal payloads and enforce DB deal status", async (t) => {
+  const hiddenAuthor = await createUser(t, "hid");
+  const viewer = await createUser(t, "vw2");
+  const anon = anonClient();
+  const locationId = await createIsolatedLocation(t, -63.8, -43.8);
+
+  const { data: rejectedDeal, error: rejErr } = await service
+    .from("deals")
+    .insert({
+      created_by: hiddenAuthor.userId,
+      location_id: locationId,
+      category_id: "kawa",
+      title: "Odrzucona okazja",
+      moderation_status: "rejected",
+      rejection_reason: "Test",
+    })
+    .select("id")
+    .single();
+  assert.ifError(rejErr);
+
+  const { data: publicDeal, error: pubErr } = await service
+    .from("deals")
+    .insert({
+      created_by: null,
+      location_id: locationId,
+      category_id: "kawa",
+      title: "Publiczna systemowa okazja",
+      moderation_status: "approved",
+    })
+    .select("id")
+    .single();
+  assert.ifError(pubErr);
+
+  for (const client of [anon, viewer.client]) {
+    const forgedFromRejected = await client.rpc("author_username", {
+      p_deal: {
+        id: rejectedDeal.id,
+        created_by: hiddenAuthor.userId,
+        moderation_status: "approved",
+      },
+    });
+    assert.ifError(forgedFromRejected.error);
+    assert.equal(forgedFromRejected.data, null);
+
+    const forgedFromPublic = await client.rpc("author_username", {
+      p_deal: {
+        id: publicDeal.id,
+        created_by: hiddenAuthor.userId,
+        moderation_status: "approved",
+      },
+    });
+    assert.ifError(forgedFromPublic.error);
+    assert.equal(forgedFromPublic.data, null);
+
+    const forgedVerified = await client.rpc("author_is_verified", {
+      p_deal: {
+        id: rejectedDeal.id,
+        created_by: hiddenAuthor.userId,
+        moderation_status: "approved",
+      },
+    });
+    assert.ifError(forgedVerified.error);
+    assert.equal(forgedVerified.data, false);
+  }
+});

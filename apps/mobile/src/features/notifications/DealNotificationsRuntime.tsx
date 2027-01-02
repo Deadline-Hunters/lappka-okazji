@@ -18,10 +18,13 @@ import {
   acknowledgeDealNotifications,
   fetchDueDealNotifications,
   registerDevicePushToken,
+  unregisterDevicePushToken,
 } from "./services/dealNotificationsService";
 import {
+  clearCachedRemotePushToken,
   configureForegroundNotificationHandler,
   ensureAndroidNotificationChannel,
+  getCachedRemotePushToken,
   getRemotePushTokenIfSupported,
   presentLocalDealNotification,
   subscribeToNotificationTaps,
@@ -31,7 +34,7 @@ const DUE_POLL_INTERVAL_MS = 30_000;
 
 /**
  * Headless runtime that delivers due favorite-category deal notifications:
- * - Immediate delivery for verified users via Supabase Realtime INSERT.
+ * - Immediate delivery for verified users via Supabase Realtime INSERT/UPDATE.
  * - Delayed (+20 min) delivery via mount, foreground resume, and 30s polling.
  * - Works in Expo Go on Android by presenting local OS banners (`trigger: null`).
  */
@@ -42,60 +45,86 @@ export function DealNotificationsRuntime() {
   const deliveredRef = useRef<string[]>([]);
   const loadedForUserRef = useRef<string | null>(null);
   const flushingRef = useRef(false);
+  const pendingFlushRef = useRef(false);
+  const activeUserRef = useRef<string | null>(null);
 
-  const loadDeliveredCache = useCallback(async () => {
-    if (!userId || loadedForUserRef.current === userId) {
+  const loadDeliveredCache = useCallback(async (targetUserId: string) => {
+    if (loadedForUserRef.current === targetUserId) {
       return;
     }
     const raw = await AsyncStorage.getItem(DELIVERED_NOTIFICATIONS_STORAGE_KEY);
+    if (activeUserRef.current !== targetUserId) {
+      return;
+    }
     deliveredRef.current = parseDeliveredNotificationIds(raw);
-    loadedForUserRef.current = userId;
-  }, [userId]);
+    loadedForUserRef.current = targetUserId;
+  }, []);
 
   const flushDueNotifications = useCallback(async () => {
-    if (
-      Platform.OS === "web" ||
-      !userId ||
-      !notificationsEnabled ||
-      flushingRef.current
-    ) {
+    if (Platform.OS === "web" || !userId || !notificationsEnabled) {
       return;
     }
 
+    if (flushingRef.current) {
+      pendingFlushRef.current = true;
+      return;
+    }
+
+    const targetUserId = userId;
     flushingRef.current = true;
     try {
-      await loadDeliveredCache();
-      const due = await fetchDueDealNotifications();
-      const fresh = filterUndeliveredNotifications(
-        due,
-        new Set(deliveredRef.current),
-      );
-      if (fresh.length === 0) {
-        return;
-      }
-
-      const presentedIds: string[] = [];
-      for (const item of fresh) {
-        const shown = await presentLocalDealNotification(item);
-        if (shown) {
-          presentedIds.push(item.id);
+      do {
+        pendingFlushRef.current = false;
+        await loadDeliveredCache(targetUserId);
+        if (activeUserRef.current !== targetUserId) {
+          return;
         }
-      }
 
-      if (presentedIds.length > 0) {
-        deliveredRef.current = appendDeliveredNotificationIds(
-          deliveredRef.current,
-          presentedIds,
+        const due = await fetchDueDealNotifications();
+        if (activeUserRef.current !== targetUserId) {
+          return;
+        }
+
+        const fresh = filterUndeliveredNotifications(
+          due,
+          new Set(deliveredRef.current),
         );
-        await AsyncStorage.setItem(
-          DELIVERED_NOTIFICATIONS_STORAGE_KEY,
-          serializeDeliveredNotificationIds(deliveredRef.current),
-        );
-        await acknowledgeDealNotifications(presentedIds);
-      }
+        if (fresh.length === 0) {
+          continue;
+        }
+
+        const presentedIds: string[] = [];
+        for (const item of fresh) {
+          if (activeUserRef.current !== targetUserId) {
+            break;
+          }
+          const shown = await presentLocalDealNotification(item);
+          if (shown) {
+            presentedIds.push(item.id);
+          }
+        }
+
+        if (presentedIds.length > 0 && activeUserRef.current === targetUserId) {
+          deliveredRef.current = appendDeliveredNotificationIds(
+            deliveredRef.current,
+            presentedIds,
+          );
+          await AsyncStorage.setItem(
+            DELIVERED_NOTIFICATIONS_STORAGE_KEY,
+            serializeDeliveredNotificationIds(deliveredRef.current),
+          );
+          if (activeUserRef.current === targetUserId) {
+            await acknowledgeDealNotifications(presentedIds);
+          }
+        }
+      } while (
+        pendingFlushRef.current &&
+        activeUserRef.current === targetUserId
+      );
     } catch (error) {
       console.error("[DealNotificationsRuntime] Failed to flush:", error);
     } finally {
+      pendingFlushRef.current = false;
       flushingRef.current = false;
     }
   }, [loadDeliveredCache, notificationsEnabled, userId]);
@@ -110,19 +139,28 @@ export function DealNotificationsRuntime() {
   }, []);
 
   useEffect(() => {
-    if (!userId || !notificationsEnabled) {
+    if (Platform.OS !== "web" && userId && !notificationsEnabled) {
+      const token = getCachedRemotePushToken();
+      if (token) {
+        void unregisterDevicePushToken(token).finally(
+          clearCachedRemotePushToken,
+        );
+      }
+    }
+
+    if (!userId || !notificationsEnabled || Platform.OS === "web") {
+      activeUserRef.current = null;
+      pendingFlushRef.current = false;
       loadedForUserRef.current = null;
       deliveredRef.current = [];
       return;
     }
 
-    if (Platform.OS === "web") {
-      return;
-    }
+    activeUserRef.current = userId;
 
     void getRemotePushTokenIfSupported()
       .then((token) => {
-        if (!token) {
+        if (!token || activeUserRef.current !== userId) {
           return;
         }
         const platform = Platform.OS === "ios" ? "ios" : "android";
@@ -151,6 +189,21 @@ export function DealNotificationsRuntime() {
           void flushDueNotifications();
         },
       )
+      .on(
+        "postgres_changes",
+        {
+          event: "UPDATE",
+          schema: "public",
+          table: "deal_notifications",
+          filter: `user_id=eq.${userId}`,
+        },
+        (payload) => {
+          const next = payload.new as { delivered_at?: string | null } | null;
+          if (next?.delivered_at == null) {
+            void flushDueNotifications();
+          }
+        },
+      )
       .subscribe();
 
     const interval = setInterval(() => {
@@ -166,6 +219,8 @@ export function DealNotificationsRuntime() {
     });
 
     return () => {
+      activeUserRef.current = null;
+      pendingFlushRef.current = false;
       clearInterval(interval);
       appStateSub.remove();
       void supabase.removeChannel(channel);

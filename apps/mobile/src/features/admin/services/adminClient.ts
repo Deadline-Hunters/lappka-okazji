@@ -185,6 +185,13 @@ export function mapAdminError(
     }
     return new Error(errors.foreignKeyViolation);
   }
+  if (
+    error.code === "23514" &&
+    (msg.includes("coupons_claimed_count_check") ||
+      msg.includes("coupons_total_quantity_check"))
+  ) {
+    return new Error(errors.invalidCouponQuantity);
+  }
   if (error.code === "23514" && msg.includes("coupons_check")) {
     return new Error(errors.invalidOldPrice);
   }
@@ -354,6 +361,7 @@ export function createAdminClient(deps: AdminClientDeps) {
             p_is_verified: isVerified,
           }),
       );
+      deps.onDealModerated();
     },
 
     async listCategories(): Promise<AdminCategoryOption[]> {

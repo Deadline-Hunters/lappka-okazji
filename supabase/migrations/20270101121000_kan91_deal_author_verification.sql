@@ -15,12 +15,14 @@ create or replace function public.author_username(p_deal public.deals)
   set search_path to ''
   as $function$
   select p.username::text
-  from public.profiles p
-  where p_deal.created_by is not null
-    and p.id = p_deal.created_by
+  from public.deals d
+  join public.profiles p on p.id = d.created_by
+  where p_deal.id is not null
+    and d.id = p_deal.id
+    and d.created_by is not null
     and (
-      p_deal.moderation_status::text in ('approved', 'in_moderation')
-      or p_deal.created_by = (select auth.uid())
+      d.moderation_status::text in ('approved', 'in_moderation')
+      or d.created_by = (select auth.uid())
     );
 $function$;
 
@@ -34,12 +36,14 @@ create or replace function public.author_is_verified(p_deal public.deals)
   select coalesce(
     (
       select p.is_verified
-      from public.profiles p
-      where p_deal.created_by is not null
-        and p.id = p_deal.created_by
+      from public.deals d
+      join public.profiles p on p.id = d.created_by
+      where p_deal.id is not null
+        and d.id = p_deal.id
+        and d.created_by is not null
         and (
-          p_deal.moderation_status::text in ('approved', 'in_moderation')
-          or p_deal.created_by = (select auth.uid())
+          d.moderation_status::text in ('approved', 'in_moderation')
+          or d.created_by = (select auth.uid())
         )
     ),
     false
